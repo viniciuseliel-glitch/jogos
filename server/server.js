@@ -3,6 +3,7 @@
 // pode só "assistir" para saber quantas pessoas estão em cada jogo.
 import fs from 'node:fs';
 import { ServidorPeer } from './rede.js';
+import { Vozes } from './voz.js';
 import { Sala as SalaSecreta } from './jogos/palavra-secreta/jogo.js';
 import { Sala as SalaCaca } from './jogos/caca-palavras/jogo.js';
 import { Sala as SalaCinco } from './jogos/cinco-letras/jogo.js';
@@ -46,6 +47,7 @@ function contagem() {
   return { t: 'contagem', jogos, total };
 }
 const plateia = new Set(); // conexões do menu que querem a contagem ao vivo
+const vozes = new Vozes(); // conversa de voz de cada sala
 let ultimaContagem = '';
 setInterval(() => {
   if (!plateia.size) return;
@@ -75,15 +77,17 @@ new ServidorPeer(PEER_ID, {
         plateia.delete(cliente);
         jogo = j; sala = s;
         sala.entrar(cliente, msg);
+        cliente.enviar(vozes.lista(sala));
         log(`+ ${cliente.jogador.nome} em ${jogo.nome} (${sala.online().length} online)`);
         return;
       }
+      if (msg.t === 'voz') { if (sala) vozes.receber(sala, cliente, msg); return; }
       sala?.receber(cliente, msg);
     };
     cliente.onFechar = () => {
       clearInterval(vigia);
       plateia.delete(cliente);
-      if (sala) { sala.sair(cliente); log(`- ${cliente.jogador?.nome} saiu de ${jogo.nome}`); }
+      if (sala) { vozes.sair(sala, cliente); sala.sair(cliente); log(`- ${cliente.jogador?.nome} saiu de ${jogo.nome}`); }
     };
   },
 });

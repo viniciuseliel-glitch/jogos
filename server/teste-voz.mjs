@@ -1,0 +1,22 @@
+// Teste da lista de quem está na conversa de voz. Rodar: node teste-voz.mjs
+import assert from 'node:assert/strict';
+import { Vozes } from './voz.js';
+const enviadas = [];
+const sala = { transmitir: (m) => enviadas.push(m) };
+const cli = (id) => { const c = { msgs: [], enviar: (m) => c.msgs.push(m) }; c.jogador = { id, cliente: c }; return c; };
+const v = new Vozes(2);
+const a = cli('a'), b = cli('b'), c = cli('c');
+v.receber(sala, a, { t: 'voz', on: true, pid: 'jvz-aaaaaaaa', mic: true });
+v.receber(sala, b, { t: 'voz', on: true, pid: 'jvz-bbbbbbbb', mic: false });
+assert.equal(enviadas.at(-1).lista.length, 2);
+v.receber(sala, c, { t: 'voz', on: true, pid: 'jvz-cccccccc' });
+assert.equal(c.msgs.at(-1).t, 'vozCheia', 'sala de voz cheia');
+v.receber(sala, a, { t: 'voz', on: true, pid: '<script>' });
+assert.equal(enviadas.at(-1).lista.find((x) => x.id === 'a').pid, 'jvz-aaaaaaaa', 'id inválido é ignorado');
+v.receber(sala, b, { t: 'voz', on: true, pid: 'jvz-bbbbbbbb', mic: true });
+assert.equal(enviadas.at(-1).lista.find((x) => x.id === 'b').mic, true);
+v.sair(sala, a);
+assert.deepEqual(enviadas.at(-1).lista.map((x) => x.id), ['b']);
+v.receber(sala, b, { t: 'voz', on: false });
+assert.equal(enviadas.at(-1).lista.length, 0);
+console.log('voz ok');

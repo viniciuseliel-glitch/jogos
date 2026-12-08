@@ -153,6 +153,7 @@
     E.ultimoPong = Date.now();
     switch (m.t) {
       case 'pong': return;
+      case 'vozes': case 'vozCheia': return window.VozSala?.receber(m);
       case 'bemvindo': return bemvindo(m);
       case 'jogadores': return atualizarJogadores(m.jogadores);
       case 'inicio': return contagem(m.em);
@@ -181,6 +182,7 @@
   }
 
   function bemvindo(m) {
+    setTimeout(() => window.VozSala?.conectou(), 0);
     E.eu = m.voce;
     $('#ov-recon').classList.remove('on');
     clearTimeout(E.reconAvisoT); E.tentativasRecon = 0;
@@ -867,6 +869,8 @@
   montarTeclado();
   montarControlesJogo();
   ligarInstalacao();
+  // conversa de voz da sala (microfone e áudio de cada um)
+  window.VozSala?.iniciar({ enviar, meuId: () => E.eu, jogador: (id) => E.mapa.get(id) });
   // links de volta ao menu mantêm o ?srv= dos testes
   const voltar = '../' + (params.get('srv') ? '?srv=' + encodeURIComponent(SERVIDOR) : '');
   $('#btn-menu').href = voltar; $('#lnk-menu').href = voltar;
