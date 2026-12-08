@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#120a2b">
-<meta name="description" content="Palavras cruzadas multiplayer em tempo real: todo mundo resolve a mesma cruzadinha, quem acerta primeiro leva os pontos.">
+<meta name="description" content="Palavras cruzadas cooperativas em tempo real: a galera resolve a mesma cruzadinha junta e vai passando de fase.">
 <title>Palavras Cruzadas ao Vivo</title>
 <link rel="icon" href="icones/icone-96.png">
 <link rel="manifest" href="../manifest.webmanifest">
@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <div class="fundo" aria-hidden="true">
@@ -35,7 +35,7 @@
       <span class="logo-linha" data-palavra="PALAVRAS"></span>
       <span class="logo-linha l2" data-palavra="CRUZADAS"></span>
     </h1>
-    <p class="subtitulo">Todo mundo resolve <b>a mesma cruzadinha</b> ao mesmo tempo. Quem acerta uma palavra primeiro leva os pontos, e ela aparece para todos!</p>
+    <p class="subtitulo">Todo mundo resolve <b>a mesma cruzadinha, em equipe</b>. Cada palavra que alguém acha aparece para todos. Completou a grade? A equipe passa de fase!</p>
 
     <form id="form-entrar" autocomplete="off">
       <label class="campo">
@@ -52,9 +52,9 @@
     <button type="button" id="btn-instalar" class="btn-instalar" hidden><span class="ic">📲</span><span><b>Instalar o app</b><small>Abra pela tela inicial, em tela cheia</small></span></button>
 
     <ul class="como-jogar">
-      <li><b>👆</b><span>Toque num quadrinho ou numa pista e digite a resposta</span></li>
-      <li><b>⚡</b><span>Cada letra que ainda estava escondida vale 10 pontos: acerte antes dos outros!</span></li>
-      <li><b>💡</b><span>Depois de 1 minuto aparecem letras de dica. 3 cruzadinhas por partida</span></li>
+      <li><b>👆</b><span>Toque num quadrinho e digite a resposta. Tocar de novo troca entre → e ↓</span></li>
+      <li><b>🤝</b><span>Sem disputa: todos ajudam a completar a mesma grade, sem limite de tempo</span></li>
+      <li><b>🚀</b><span>A cada fase vêm mais palavras. Se a equipe travar, letras de dica aparecem</span></li>
     </ul>
   </div>
 </section>
@@ -64,7 +64,7 @@
   <header class="topo">
     <div class="marca"><a class="btn-icone btn-menu" id="btn-menu" href="../" title="Menu de jogos" aria-label="Voltar ao menu de jogos">🏠</a><button type="button" class="marca-q" id="btn-sair" title="Trocar nome ou bichinho" aria-label="Trocar nome ou bichinho">✚</button><span class="marca-txt">Palavras Cruzadas</span></div>
     <div class="info-sala">
-      <span class="pill"><i>🎯</i><span class="so-desk">Rodada&nbsp;</span><span id="lbl-rodada">1/5</span></span>
+      <span class="pill"><i>🚀</i><span>Fase&nbsp;</span><span id="lbl-rodada">1</span></span>
       <span class="pill online"><i class="ponto-on"></i><span id="lbl-online">1</span><span class="so-desk">&nbsp;online</span></span>
     </div>
     <div class="acoes">
@@ -80,25 +80,27 @@
   <main class="area">
     <section class="palco" id="palco">
       <div class="barra-rodada">
-        <span class="relogio" id="relogio"><i>⏱</i><b id="tempo">--:--</b></span>
-        <span class="contador"><b id="qtd">0</b><span>&nbsp;palavras ·&nbsp;</span><b class="pts-r" id="pts-r">0</b><span>&nbsp;pts</span></span>
+        <span class="relogio" id="relogio" title="Tempo nesta fase"><i>⏱</i><b id="tempo">0:00</b></span>
+        <span class="contador" id="contador" title="Palavras que a equipe já achou"><b id="qtd">0</b><span>/</span><b class="tot" id="tot">0</b><span>&nbsp;palavras</span></span>
+        <button type="button" class="btn-pistas" id="btn-pistas"><i>📝</i>Pistas</button>
       </div>
-      <span class="barra-tempo"><i id="barra-tempo"></i></span>
+      <span class="barra-tempo progresso" title="Progresso da equipe"><i id="barra-tempo"></i></span>
       <div class="grade-wrap" id="grade-wrap">
         <div class="grade" id="grade" aria-label="Cruzadinha"></div>
-        <div class="tab-espera" id="tab-espera"><span>⏳</span><p>Aguardando a rodada…</p></div>
+        <div class="tab-espera" id="tab-espera"><span>⏳</span><p>Preparando a fase…</p></div>
+        <p class="aviso-linha vazio" id="aviso-linha" role="status"></p>
       </div>
       <div class="pista-atual" id="pista-atual">
         <button type="button" class="pista-nav" id="pista-ant" aria-label="Pista anterior">‹</button>
         <button type="button" class="pista-txt" id="pista-txt" title="Trocar entre horizontal e vertical"><b id="pista-num"></b><span id="pista-def">Toque num quadrinho para começar</span></button>
         <button type="button" class="pista-nav" id="pista-prox" aria-label="Próxima pista">›</button>
       </div>
-      <p class="aviso-linha" id="aviso-linha">&nbsp;</p>
       <div class="teclado" id="teclado" aria-label="Teclado"></div>
       <div class="reacoes" id="reacoes"></div>
     </section>
 
-    <aside class="lateral">
+    <aside class="lateral" id="lateral">
+      <div class="folha-topo"><span class="alca"></span><button type="button" class="btn-icone" id="btn-fechar-folha" aria-label="Fechar pistas">✕</button></div>
       <div class="painel painel-pistas">
         <h2>📝 Pistas <small id="pistas-tot"></small></h2>
         <div class="pistas" id="pistas">
@@ -107,39 +109,25 @@
         </div>
       </div>
       <div class="painel painel-ranking">
-        <h2>🏆 Ranking da partida</h2>
+        <h2>🤝 Equipe <small id="equipe-tot"></small></h2>
         <ol id="ranking" class="ranking"></ol>
       </div>
     </aside>
   </main>
+  <div class="folha-fundo" id="folha-fundo"></div>
 </section>
 
 <!-- OVERLAYS -->
 <div id="ov-contagem" class="overlay contagem"><div class="num" id="contagem-num">3</div><p id="contagem-txt">Prepare-se!</p></div>
 
-<div id="ov-acerto" class="overlay acerto" aria-hidden="true">
-  <div class="carimbo" id="acerto-carimbo">ACERTOU!</div>
-  <div class="detalhe-pts" id="acerto-detalhe"></div>
-  <div class="pts-grande" id="acerto-pts"></div>
-</div>
-
 <div id="ov-fim" class="overlay fim">
   <div class="cartao-fim">
-    <p class="rotulo" id="fim-rotulo">Fim da cruzadinha</p>
+    <p class="rotulo" id="fim-rotulo">Fase completa!</p>
     <p class="resumo-fim" id="fim-resumo"></p>
     <ul class="lista-acertos" id="fim-lista"></ul>
     <p class="nao-achadas" id="fim-nao"></p>
     <div class="ninguem-achou" id="fim-ninguem"></div>
-    <div class="proxima"><span id="fim-prox">Próxima rodada em instantes…</span><span class="barra"><i id="fim-barra"></i></span></div>
-  </div>
-</div>
-
-<div id="ov-podio" class="overlay podio">
-  <div class="cartao-podio">
-    <h2 id="podio-titulo">🏆 Fim da partida!</h2>
-    <div class="podio-base" id="podio-base"></div>
-    <p class="podio-nota">Os pontos zeram agora. Nova partida já vai começar!</p>
-    <span class="barra"><i id="podio-barra"></i></span>
+    <div class="proxima"><span id="fim-prox">Próxima fase em instantes…</span><span class="barra"><i id="fim-barra"></i></span></div>
   </div>
 </div>
 
@@ -157,6 +145,6 @@
 <script src="config.js?v=1"></script>
 <script src="audio.js?v=1"></script>
 <script src="fx.js?v=1"></script>
-<script src="app.js?v=1"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

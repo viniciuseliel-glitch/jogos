@@ -12,7 +12,7 @@
     { id: 'caca-palavras', nome: 'Caça-Palavras', desc: 'A mesma grade para todos: quem acha mais palavras primeiro?', cor: '#29d8ff', tag: 'Procure' },
     { id: 'cinco-letras', nome: 'Cinco Letras', desc: 'Descubra a palavra de 5 letras em 6 tentativas, junto com a galera.', cor: '#3ff28d', tag: 'Deduza' },
     { id: 'monta-palavras', nome: 'Monta-Palavras', desc: 'As mesmas 7 letras para todos: monte o máximo de palavras em 2 min.', cor: '#ffd23f', tag: 'Monte' },
-    { id: 'palavras-cruzadas', nome: 'Palavras Cruzadas', desc: 'Uma cruzadinha para todos: quem acerta primeiro leva os pontos.', cor: '#b48cff', tag: 'Novo!' },
+    { id: 'palavras-cruzadas', nome: 'Palavras Cruzadas', desc: 'Cooperativo: a galera resolve a cruzadinha junta e vai passando de fase.', cor: '#b48cff', tag: 'Coop' },
   ];
 
   // ---------- perfil compartilhado por todos os jogos ----------

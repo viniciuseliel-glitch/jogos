@@ -457,3 +457,69 @@ button { cursor: pointer; }
   .teclado { display: none; }
   .palco::after { content: 'Digite no teclado · Tab troca de pista · Espaço vira a direção'; color: var(--fraco); font-size: 12px; font-weight: 700; }
 }
+
+/* ---------- modo cooperativo ---------- */
+.contador .tot { color: #fff; }
+.contador span { margin: 0 1px; }
+.barra-tempo.progresso { height: 8px; }
+.barra-tempo.progresso i { width: 0; background: linear-gradient(90deg, var(--ciano), var(--verde)); transition: width .6s cubic-bezier(.2, 1.2, .4, 1); box-shadow: 0 0 10px rgba(63, 242, 141, .5); }
+.ranking li { grid-template-columns: 40px minmax(0, 1fr) auto; }
+.ranking .pts { color: var(--verde); }
+.ranking .pts small { font-size: 10px; }
+.btn-pistas { display: none; align-items: center; gap: 5px; height: 40px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--borda); background: var(--vidro); font-weight: 900; font-size: 14px; }
+.btn-pistas i { font-style: normal; }
+.lista-acertos li .tempo { margin-left: auto; color: var(--verde); }
+
+/* aviso: balão que flutua sobre a grade e some sozinho */
+.aviso-linha { position: absolute; z-index: 4; top: 2px; left: 0; right: 0; margin: 0 auto; width: max-content; max-width: 92%; min-height: 0;
+  padding: 6px 14px; border-radius: 99px; background: rgba(20, 9, 48, .92); border: 1px solid var(--borda); box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  pointer-events: none; transition: opacity .3s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aviso-linha.vazio { opacity: 0; }
+
+.folha-topo, .folha-fundo { display: none; }
+
+/* ---------- celular / tablet: tela inteira para a grade, pistas numa gaveta ---------- */
+@media (max-width: 980px) {
+  #tela-jogo { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+  .area { grid-template-rows: minmax(0, 1fr); padding: 0 8px; gap: 0; }
+  .palco { padding: 4px 0 max(8px, env(safe-area-inset-bottom)); gap: 8px; background: none; border: 0; box-shadow: none; border-radius: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .barra-rodada { gap: 6px; }
+  .relogio, .contador, .btn-pistas { height: 34px; padding: 0 10px; font-size: 16px; border-radius: 11px; }
+  .contador { margin-right: auto; }
+  .btn-pistas { display: inline-flex; font-size: 13px; }
+  .barra-tempo.progresso { height: 6px; }
+  .pista-atual { width: 100%; }
+  .pista-txt { min-height: 46px; padding: 5px 10px; }
+  .pista-nav { width: 36px; }
+  .teclado { width: 100%; gap: 5px; }
+  .reacoes { display: none; }
+
+  /* gaveta de pistas + equipe */
+  .lateral { position: fixed; z-index: 45; left: 0; right: 0; bottom: 0; max-height: 78dvh; display: flex; flex-direction: column; gap: 10px;
+    padding: 0 10px max(12px, env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain;
+    background: linear-gradient(180deg, #2f1866, #1b0d40); border: 1px solid var(--borda); border-bottom: 0; border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, .5);
+    transform: translateY(105%); visibility: hidden; transition: transform .32s cubic-bezier(.2, 1, .3, 1), visibility .32s; }
+  body.folha-aberta .lateral { transform: none; visibility: visible; }
+  .folha-topo { display: flex; position: sticky; top: 0; z-index: 2; align-items: center; justify-content: center; height: 34px; margin: 0 -10px; background: #2f1866; flex: none; }
+  .folha-topo .alca { width: 44px; height: 5px; border-radius: 5px; background: rgba(255, 255, 255, .3); }
+  .folha-topo .btn-icone { position: absolute; right: 10px; top: 4px; width: 30px; height: 30px; font-size: 14px; }
+  .folha-fundo { display: block; position: fixed; inset: 0; z-index: 44; background: rgba(10, 4, 30, .55); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+  body.folha-aberta .folha-fundo { opacity: 1; visibility: visible; }
+  .painel { min-height: 0; flex: none; overflow: visible; background: rgba(255, 255, 255, .05); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .pistas, .ranking { max-height: none; overflow: visible; }
+  .pista { padding: 9px 10px; font-size: 15px; }
+}
+@media (max-width: 560px) {
+  .topo { padding: 8px 8px; }
+  .tecla { height: 42px; font-size: 18px; }
+  .tec-linha { gap: 4px; }
+  .pista-txt { font-size: 14px; }
+  .pista-txt b { font-size: 13px; padding: 2px 6px; }
+  .cel small { left: 1px; font-size: max(7px, calc(var(--c) * .25)); }
+}
+/* telas bem baixinhas (celular deitado): teclado mais baixo */
+@media (max-width: 980px) and (max-height: 600px) {
+  .tecla { height: 34px; font-size: 15px; }
+  .pista-txt { min-height: 38px; }
+  .palco { gap: 5px; }
+}

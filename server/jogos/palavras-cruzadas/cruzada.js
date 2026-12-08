@@ -10,7 +10,7 @@ function embaralhar(arr) {
 const H = [1, 0], V = [0, 1];
 
 // Tenta montar uma grade. Retorna { larg, alt, palavras: [{p, x, y, dir:'H'|'V', ...entrada}] } ou null.
-function tentar(pool, { max = 12, lado = 13 }) {
+function tentar(pool, { max = 12, larg = 10, alt = 12 }) {
   const cel = new Map(); // "x,y" -> { l, dirs:Set }
   const k = (x, y) => x + ',' + y;
   const usadas = [];
@@ -25,7 +25,7 @@ function tentar(pool, { max = 12, lado = 13 }) {
     let cruzes = 0;
     let nx = Math.min(minX, x0), mx = Math.max(maxX, x0 + dx * (p.length - 1));
     let ny = Math.min(minY, y0), my = Math.max(maxY, y0 + dy * (p.length - 1));
-    if (mx - nx + 1 > lado || my - ny + 1 > lado) return -1;
+    if (mx - nx + 1 > larg || my - ny + 1 > alt) return -1;
     for (let i = 0; i < p.length; i++) {
       const x = x0 + dx * i, y = y0 + dy * i;
       const c = cel.get(k(x, y));
@@ -54,7 +54,7 @@ function tentar(pool, { max = 12, lado = 13 }) {
   };
 
   const lista = embaralhar(pool);
-  const primeira = lista.find((e) => e.p.length >= 6 && e.p.length <= 9);
+  const primeira = lista.find((e) => e.p.length >= 6 && e.p.length <= Math.min(9, larg));
   if (!primeira) return null;
   por(primeira, 0, 0, rnd(2) ? H : V);
 
@@ -104,12 +104,13 @@ const contaCruzes = (g) => {
 
 // Gera várias e fica com a melhor (mais palavras, mais cruzamentos, mais quadrada)
 export function gerarCruzada(pool, opts = {}) {
-  const { tentativas = 40, minimo = 9, max = 12, lado = 13 } = opts;
+  // formato retrato (mais alta que larga) para os quadrinhos ficarem grandes no celular
+  const { tentativas = 60, minimo = 9, max = 12, larg = 10, alt = 12 } = opts;
   let melhor = null, notaMelhor = -1;
   for (let t = 0; t < tentativas; t++) {
-    const g = tentar(pool, { max, lado });
+    const g = tentar(pool, { max, larg, alt });
     if (!g || g.palavras.length < minimo) continue;
-    const nota = g.palavras.length * 100 + contaCruzes(g) * 10 - Math.abs(g.larg - g.alt) * 4;
+    const nota = g.palavras.length * 100 + contaCruzes(g) * 10 - g.larg * 6;
     if (nota > notaMelhor) { notaMelhor = nota; melhor = g; }
   }
   return melhor && numerar(melhor);

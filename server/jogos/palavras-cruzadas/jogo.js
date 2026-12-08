@@ -1,31 +1,36 @@
-// Palavras Cruzadas ao vivo: todo mundo resolve a mesma cruzadinha; quem acerta uma palavra primeiro leva os pontos
-// e a palavra aparece para todos (ajudando nos cruzamentos).
+// Palavras Cruzadas ao vivo — COOPERATIVO: todo mundo resolve a mesma cruzadinha junto. Quando a grade fica
+// completa, a equipe passa de fase; cada fase tem mais palavras e menos dicas. Não há pontos nem disputa:
+// o jogo só mostra quantas palavras cada um ajudou a resolver.
 import crypto from 'node:crypto';
 import { gerarCruzada } from './cruzada.js';
 
 export const CONFIG = {
-  rodadaMs: 5 * 60 * 1000,  // até 5 minutos por cruzadinha (acaba antes se resolverem tudo)
-  intervaloMs: 12000,
-  podioMs: 11000,
-  rodadasPorPartida: 3,
+  intervaloMs: 9000,        // comemoração entre uma fase e outra
   inicioMs: 3500,
-  dicaAposMs: 60000,        // depois de 1 min começam a aparecer letras de graça
-  dicaCadaMs: 25000,
-  esperaErroMs: 1200,       // depois de um erro, espera um pouco antes de tentar de novo
-  inativoMs: 3 * 60 * 1000,
+  esperaErroMs: 1000,       // depois de um erro, espera um pouco antes de tentar de novo
+  inativoMs: 4 * 60 * 1000,
   avisoInativoMs: 30000,
+  resetVazioMs: 30 * 60 * 1000, // sala vazia por 30 min: a equipe volta para a fase 1
 };
-if (process.env.RODADAS) CONFIG.rodadasPorPartida = Number(process.env.RODADAS); // só para testes
 if (process.env.INATIVO_S) CONFIG.inativoMs = Number(process.env.INATIVO_S) * 1000; // só para testes
-if (process.env.RODADA_S) CONFIG.rodadaMs = Number(process.env.RODADA_S) * 1000; // só para testes
-if (process.env.DICA_S) { CONFIG.dicaAposMs = Number(process.env.DICA_S) * 1000; CONFIG.dicaCadaMs = Number(process.env.DICA_S) * 1000; } // só para testes
+const DICA_TESTE = process.env.DICA_S ? Number(process.env.DICA_S) * 1000 : 0; // só para testes
+
+// Dificuldade de cada fase: quantas palavras, até quantas letras e de quanto em quanto tempo vem uma letra de dica
+export function nivel(fase) {
+  const f = Math.max(1, fase);
+  return {
+    palavras: Math.min(5 + f, 14),
+    maxLetras: f === 1 ? 6 : f === 2 ? 7 : f <= 4 ? 8 : 10,
+    dicaAposMs: DICA_TESTE || Math.min(30000 + 10000 * f, 120000),
+    dicaCadaMs: DICA_TESTE || Math.min(15000 + 4000 * f, 50000),
+  };
+}
 
 export const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z]/g, '');
 const limpaTexto = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const AVATARES = ['🦊', '🐼', '🐸', '🦁', '🐯', '🐵', '🦄', '🐙', '🐧', '🐨', '🐰', '🦉', '🐢', '🦖', '🐳', '🦜', '🐝', '🦋', '👽', '🤖', '👻', '🎃', '🐶', '🐱'];
 const REACOES = ['😂', '🔥', '👏', '😱', '🤔', '💀', '😍', '🙈'];
 const CORES = ['#ff4fa3', '#29d8ff', '#ffd23f', '#3ff28d', '#ff8a3d', '#b48cff', '#ff6b6b', '#4dffdf', '#c6ff4d', '#ff9ff3', '#7aa2ff', '#ffb36b'];
-export const pontosDe = (escondidas) => 10 + 10 * escondidas; // 10 por acertar + 10 por letra que ainda estava escondida
 
 const rnd = (n) => crypto.randomInt(n);
 const chave = (w, i) => (w.dir === 'H' ? `${w.x + i},${w.y}` : `${w.x},${w.y + i}`);
@@ -34,13 +39,14 @@ export class Sala {
   constructor(pistas) {
     this.pistas = pistas;
     this.jogadores = new Map(); // token -> jogador
-    this.n = 0;
-    this.fase = 'parada'; // parada | inicio | jogando | intervalo | podio
+    this.fase = 0;              // número da fase atual
+    this.estado = 'parada';     // parada | inicio | jogando | festa
     this.proximoEm = 0;
     this.rodada = null;
     this.ultima = null;
+    this.recorde = 0;           // maior fase completada desde que o servidor ligou
     this.proxCor = 0;
-    this.recentes = []; // palavras das últimas cruzadinhas, para não repetir logo
+    this.recentes = [];         // palavras das últimas fases, para não repetir logo
     this.timer = setInterval(() => this.tick(), 200);
   }
 
@@ -49,17 +55,17 @@ export class Sala {
 
   doJogador(p) {
     const r = this.rodada;
-    if (r && p.rodadaN !== r.n) { p.rodadaN = r.n; p.qtd = 0; p.ptsRodada = 0; }
+    if (r && p.faseN !== r.n) { p.faseN = r.n; p.qtd = 0; }
     return p;
   }
 
   publico(p) {
-    const naRodada = this.rodada && p.rodadaN === this.rodada.n;
-    return { id: p.id, nome: p.nome, avatar: p.avatar, cor: p.cor, pontos: p.pontos, palavras: p.palavras, online: !!p.cliente, qtd: naRodada ? p.qtd : 0, ptsRodada: naRodada ? p.ptsRodada : 0 };
+    const naFase = this.rodada && p.faseN === this.rodada.n;
+    return { id: p.id, nome: p.nome, avatar: p.avatar, cor: p.cor, palavras: p.palavras, online: !!p.cliente, qtd: naFase ? p.qtd : 0 };
   }
 
   lista() {
-    return [...this.jogadores.values()].sort((a, b) => b.pontos - a.pontos || b.palavras - a.palavras || a.entrou - b.entrou).map((p) => this.publico(p));
+    return [...this.jogadores.values()].sort((a, b) => (b.cliente ? 1 : 0) - (a.cliente ? 1 : 0) || a.entrou - b.entrou).map((p) => this.publico(p));
   }
 
   entrar(cliente, msg) {
@@ -72,16 +78,21 @@ export class Sala {
       if (p.cliente && p.cliente !== cliente) { const velho = p.cliente; p.cliente = null; velho.enviar({ t: 'expulso', motivo: 'Você entrou em outra aba.' }); setTimeout(() => velho.fechar(), 300); }
       p.nome = nome; p.avatar = avatar;
     } else {
-      p = { id: crypto.randomBytes(4).toString('hex'), token, nome, avatar, cor: CORES[this.proxCor++ % CORES.length], pontos: 0, palavras: 0, entrou: Date.now(), rodadaN: -1, qtd: 0, ptsRodada: 0, esperaAte: 0, ultimaReacao: 0 };
+      p = { id: crypto.randomBytes(4).toString('hex'), token, nome, avatar, cor: CORES[this.proxCor++ % CORES.length], palavras: 0, entrou: Date.now(), faseN: -1, qtd: 0, esperaAte: 0, ultimaReacao: 0 };
       this.jogadores.set(token, p);
     }
     p.cliente = cliente;
     cliente.jogador = p;
     p.ultimaAcao = Date.now(); p.avisado = false;
-    cliente.enviar({ t: 'bemvindo', voce: p.id, config: { rodadasPorPartida: CONFIG.rodadasPorPartida, rodadaMs: CONFIG.rodadaMs }, jogadores: this.lista(), estado: this.estadoPara(p) });
-    this.transmitir({ t: 'sistema', texto: `${p.avatar} ${p.nome} ${voltou ? 'voltou' : 'entrou'} no jogo`, tipo: 'entrou' }, cliente);
+    // a sala estava vazia: retoma a fase de onde parou ou começa a primeira
+    if (this.estado === 'parada') {
+      if (this.rodada && !this.rodada.completa) { this.estado = 'jogando'; this.rodada.proxDica = Date.now() + nivel(this.rodada.n).dicaAposMs; }
+      else { this.estado = 'inicio'; this.proximoEm = Date.now() + CONFIG.inicioMs; }
+    }
+    cliente.enviar({ t: 'bemvindo', voce: p.id, config: { coop: true }, jogadores: this.lista(), estado: this.estadoPara(p) });
+    this.transmitir({ t: 'sistema', texto: `${p.avatar} ${p.nome} ${voltou ? 'voltou' : 'entrou'} na equipe`, tipo: 'entrou' }, cliente);
     this.enviarLista();
-    if (this.fase === 'parada') { this.fase = 'inicio'; this.proximoEm = Date.now() + CONFIG.inicioMs; this.transmitir({ t: 'inicio', em: CONFIG.inicioMs }); }
+    if (this.estado === 'inicio') this.transmitir({ t: 'inicio', em: Math.max(0, this.proximoEm - Date.now()) }, cliente);
   }
 
   sair(cliente) {
@@ -90,7 +101,8 @@ export class Sala {
     p.cliente = null;
     this.transmitir({ t: 'sistema', texto: `${p.avatar} ${p.nome} saiu`, tipo: 'saiu' });
     this.enviarLista();
-    if (!this.online().length) { this.fase = 'parada'; this.rodada = null; }
+    // ninguém online: congela a fase (quem voltar continua dela)
+    if (!this.online().length) { this.estado = 'parada'; if (this.rodada?.completa) this.rodada = null; }
   }
 
   // ---------- comunicação ----------
@@ -109,18 +121,17 @@ export class Sala {
     const r = this.rodada;
     this.doJogador(p);
     return {
-      n: r.n, larg: r.larg, alt: r.alt, resta: Math.max(0, r.fim - agora), duracao: CONFIG.rodadaMs,
-      daPartida: ((r.n - 1) % CONFIG.rodadasPorPartida) + 1,
+      n: r.n, fase: r.n, larg: r.larg, alt: r.alt, decorrido: agora - r.inicio, recorde: this.recorde,
       palavras: r.palavras.map((w, i) => ({ i, n: w.n, dir: w.dir, x: w.x, y: w.y, len: w.p.length, d: w.d, por: w.por })),
-      letras: Object.fromEntries(r.reveladas), ptsRodada: p.ptsRodada, qtd: p.qtd,
+      letras: Object.fromEntries(r.reveladas), qtd: p.qtd,
     };
   }
 
   estadoPara(p) {
     const agora = Date.now();
-    const base = { fase: this.fase, n: this.n, resta: Math.max(0, this.proximoEm - agora) };
-    if (this.fase === 'jogando' && this.rodada) return { ...base, rodada: this.rodadaPara(p, agora) };
-    if ((this.fase === 'intervalo' || this.fase === 'podio') && this.ultima) return { ...base, ultima: this.ultima };
+    const base = { fase: this.estado, n: this.fase, resta: Math.max(0, this.proximoEm - agora) };
+    if (this.estado === 'jogando' && this.rodada) return { ...base, rodada: this.rodadaPara(p, agora) };
+    if (this.estado === 'festa' && this.ultima) return { ...base, ultima: this.ultima };
     return base;
   }
 
@@ -143,32 +154,28 @@ export class Sala {
   resposta(p, i, texto) {
     const agora = Date.now();
     const r = this.rodada;
-    if (this.fase !== 'jogando' || !r || !Number.isInteger(i) || !r.palavras[i]) return;
+    if (this.estado !== 'jogando' || !r || !Number.isInteger(i) || !r.palavras[i]) return;
     this.doJogador(p);
     const w = r.palavras[i];
     if (w.por) return p.cliente.enviar({ t: 'jaFoi', i });
     if (agora < p.esperaAte) return p.cliente.enviar({ t: 'espera', i, ms: p.esperaAte - agora });
-    const tentativa = norm(texto).slice(0, 12);
-    if (tentativa !== w.p) {
+    if (norm(texto).slice(0, 12) !== w.p) {
       p.esperaAte = agora + CONFIG.esperaErroMs;
       return p.cliente.enviar({ t: 'errada', i, ms: CONFIG.esperaErroMs });
     }
-    let escondidas = 0;
-    for (let k = 0; k < w.p.length; k++) if (!r.reveladas.has(chave(w, k))) escondidas++;
-    const pts = pontosDe(escondidas);
-    p.ptsRodada += pts; p.pontos += pts; p.palavras += 1; p.qtd += 1;
-    this.resolver(i, p.id, pts);
+    p.palavras += 1; p.qtd += 1;
+    this.resolver(i, p.id);
     this.listaEmBreve();
   }
 
-  // revela a palavra para todos; palavras que ficarem completas pelos cruzamentos se resolvem sozinhas (sem pontos)
-  resolver(i, id, pts) {
+  // revela a palavra para todos; palavras que ficarem completas pelos cruzamentos se resolvem sozinhas
+  resolver(i, id) {
     const r = this.rodada;
     const w = r.palavras[i];
     w.por = id;
     const letras = {};
     for (let k = 0; k < w.p.length; k++) { const c = chave(w, k); r.reveladas.set(c, w.p[k]); letras[c] = w.p[k]; }
-    this.transmitir({ t: 'resolvida', i, id, pts, p: w.p, letras });
+    this.transmitir({ t: 'resolvida', i, id, p: w.p, letras });
     this.completarSozinhas();
   }
 
@@ -179,9 +186,9 @@ export class Sala {
       if (w.por) continue;
       let todas = true;
       for (let k = 0; k < w.p.length; k++) if (!r.reveladas.has(chave(w, k))) { todas = false; break; }
-      if (todas) { w.por = '-'; this.transmitir({ t: 'resolvida', i, id: null, pts: 0, p: w.p, letras: {} }); }
+      if (todas) { w.por = '-'; this.transmitir({ t: 'resolvida', i, id: null, p: w.p, letras: {} }); }
     }
-    if (r.palavras.every((w) => w.por) && r.fim > Date.now() + 1500) r.fim = Date.now() + 1500;
+    if (r.palavras.every((w) => w.por) && !r.completa) { r.completa = true; r.acabouEm = Date.now(); }
   }
 
   darDica() {
@@ -199,56 +206,43 @@ export class Sala {
   }
 
   // ---------- ciclo ----------
-  novaRodada() {
+  novaFase() {
     const agora = Date.now();
+    const nv = nivel(this.fase + 1);
     const evitar = new Set(this.recentes.flat());
-    const pool = this.pistas.filter((e) => !evitar.has(e.p));
-    const g = gerarCruzada(pool.length > 120 ? pool : this.pistas);
+    const cabe = (e) => e.p.length <= nv.maxLetras;
+    let pool = this.pistas.filter((e) => cabe(e) && !evitar.has(e.p));
+    if (pool.length < 80) pool = this.pistas.filter(cabe);
+    const g = gerarCruzada(pool, { max: nv.palavras, minimo: Math.max(4, nv.palavras - 2) }) || gerarCruzada(this.pistas.filter(cabe), { max: nv.palavras, minimo: 3 });
     this.recentes.push(g.palavras.map((w) => w.p));
     if (this.recentes.length > 4) this.recentes.shift();
-    this.n += 1;
+    this.fase += 1;
     this.rodada = {
-      n: this.n, larg: g.larg, alt: g.alt,
+      n: this.fase, larg: g.larg, alt: g.alt,
       palavras: g.palavras.map((w) => ({ n: w.n, dir: w.dir, x: w.x, y: w.y, p: w.p, t: w.t, d: w.d, por: null })),
-      reveladas: new Map(), inicio: agora, fim: agora + CONFIG.rodadaMs, proxDica: agora + CONFIG.dicaAposMs,
+      reveladas: new Map(), inicio: agora, proxDica: agora + nv.dicaAposMs, completa: false,
     };
-    this.fase = 'jogando';
-    if (process.env.DEBUG) console.log(`[cruzadas] rodada ${this.n}: ${g.palavras.map((w) => w.n + w.dir + ' ' + w.p).join(', ')}`);
+    this.estado = 'jogando';
+    if (process.env.DEBUG) console.log(`[cruzadas] fase ${this.fase}: ${g.palavras.map((w) => w.n + w.dir + ' ' + w.p).join(', ')}`);
     for (const p of this.jogadores.values()) if (p.cliente) p.cliente.enviar({ t: 'rodada', ...this.rodadaPara(p, agora) });
     this.enviarLista();
   }
 
-  fimRodada() {
+  fimFase() {
     const r = this.rodada;
-    const podio = this.n % CONFIG.rodadasPorPartida === 0;
-    const placar = [...this.jogadores.values()]
-      .filter((p) => p.rodadaN === r.n && p.qtd)
-      .map((p) => ({ id: p.id, nome: p.nome, avatar: p.avatar, cor: p.cor, qtd: p.qtd, pts: p.ptsRodada }))
-      .sort((a, b) => b.pts - a.pts || b.qtd - a.qtd);
+    this.recorde = Math.max(this.recorde, r.n);
+    const equipe = [...this.jogadores.values()]
+      .filter((p) => p.faseN === r.n && (p.qtd || p.cliente))
+      .map((p) => ({ id: p.id, nome: p.nome, avatar: p.avatar, cor: p.cor, qtd: p.qtd }))
+      .sort((a, b) => b.qtd - a.qtd);
     this.ultima = {
-      n: r.n, daPartida: ((r.n - 1) % CONFIG.rodadasPorPartida) + 1, larg: r.larg, alt: r.alt, placar,
+      n: r.n, fase: r.n, tempoMs: (r.acabouEm || Date.now()) - r.inicio, equipe, recorde: this.recorde,
       palavras: r.palavras.map((w, i) => ({ i, n: w.n, dir: w.dir, x: w.x, y: w.y, p: w.p, t: w.t, d: w.d, por: w.por })),
-      resolvidas: r.palavras.filter((w) => w.por && w.por !== '-').length, total: r.palavras.length,
+      proximaFase: { fase: r.n + 1, palavras: nivel(r.n + 1).palavras },
     };
-    this.fase = 'intervalo';
+    this.estado = 'festa';
     this.proximoEm = Date.now() + CONFIG.intervaloMs;
-    this.podioPendente = podio;
-    this.transmitir({ t: 'fim', ...this.ultima, proxima: CONFIG.intervaloMs, podio });
-    this.enviarLista();
-  }
-
-  podio() {
-    this.fase = 'podio';
-    this.proximoEm = Date.now() + CONFIG.podioMs;
-    this.transmitir({ t: 'podio', top: this.lista().slice(0, 3), proxima: CONFIG.podioMs });
-  }
-
-  novaPartida() {
-    for (const [token, p] of this.jogadores) {
-      if (!p.cliente) { this.jogadores.delete(token); continue; }
-      p.pontos = 0; p.palavras = 0;
-    }
-    this.transmitir({ t: 'sistema', texto: '🆕 Nova partida! Os pontos foram zerados.', tipo: 'partida' });
+    this.transmitir({ t: 'fim', ...this.ultima, proxima: CONFIG.intervaloMs });
     this.enviarLista();
   }
 
@@ -270,22 +264,22 @@ export class Sala {
 
   tick() {
     const agora = Date.now();
-    if (this.fase === 'parada') {
-      if (this.jogadores.size && !this.online().length && agora - (this.vaziaDesde ||= agora) > 30 * 60 * 1000) { this.jogadores.clear(); this.vaziaDesde = 0; }
+    if (this.estado === 'parada') {
+      // vazia há muito tempo: esquece a equipe e volta para a fase 1
+      if ((this.jogadores.size || this.fase) && !this.online().length && agora - (this.vaziaDesde ||= agora) > CONFIG.resetVazioMs) {
+        this.jogadores.clear(); this.fase = 0; this.rodada = null; this.ultima = null; this.vaziaDesde = 0;
+      }
       return;
     }
     this.vaziaDesde = 0;
     if (agora - (this.ultimaVerificacao || 0) > 1000) { this.ultimaVerificacao = agora; this.verificarInativos(agora); }
-    if (this.fase === 'inicio' && agora >= this.proximoEm) return this.novaRodada();
-    if (this.fase === 'jogando') {
-      if (agora >= this.rodada.fim) return this.fimRodada();
-      if (agora >= this.rodada.proxDica) { this.rodada.proxDica = agora + CONFIG.dicaCadaMs; this.darDica(); }
+    if (this.estado === 'inicio' && agora >= this.proximoEm) return this.novaFase();
+    if (this.estado === 'jogando') {
+      const r = this.rodada;
+      if (r.completa) { if (agora - r.acabouEm >= 1500) this.fimFase(); return; }
+      if (agora >= r.proxDica) { r.proxDica = agora + nivel(r.n).dicaCadaMs; this.darDica(); }
       return;
     }
-    if (this.fase === 'intervalo' && agora >= this.proximoEm) {
-      if (this.podioPendente) { this.podioPendente = false; return this.podio(); }
-      return this.novaRodada();
-    }
-    if (this.fase === 'podio' && agora >= this.proximoEm) { this.novaPartida(); this.novaRodada(); }
+    if (this.estado === 'festa' && agora >= this.proximoEm) this.novaFase();
   }
 }

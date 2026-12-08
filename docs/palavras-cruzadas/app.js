@@ -1,4 +1,4 @@
-// Palavras Cruzadas ao Vivo — cliente do navegador
+// Palavras Cruzadas ao Vivo — cliente do navegador (modo cooperativo: a equipe passa de fase junta)
 (() => {
   const $ = (s) => document.querySelector(s);
   const params = new URLSearchParams(location.search);
@@ -18,8 +18,8 @@
   // ---------------- estado ----------------
   const E = {
     eu: null, nome: '', avatar: ler('jv_avatar') || ler('pc_avatar') || ler('mp_avatar') || ler('cl_avatar') || ler('cp_avatar') || ler('ps_avatar') || AVATARES[(Math.random() * AVATARES.length) | 0],
-    jogadores: [], mapa: new Map(), rodada: null, fimTs: 0, ultimoSeg: -1, conectado: false, emJogo: false, rodadasPorPartida: 5,
-    palavras: null, letras: new Map(), rascunho: new Map(), dicas: new Set(), porCel: new Map(), sel: -1, cursor: -1, ptsRodada: 0, qtd: 0, encerrada: false,
+    jogadores: [], mapa: new Map(), rodada: null, inicioTs: 0, ultimoSeg: -1, conectado: false, emJogo: false,
+    palavras: null, letras: new Map(), rascunho: new Map(), dicas: new Set(), porCel: new Map(), sel: -1, cursor: -1, encerrada: false,
   };
 
   // ---------------- tela de entrada ----------------
@@ -154,12 +154,10 @@
       case 'espera': E.enviando = -1; return aviso('⏳ Espere um instante…');
       case 'jaFoi': E.enviando = -1; return;
       case 'letra': return letraDica(m);
-      case 'fim': return fimRodada(m);
-      case 'podio': return podio(m);
+      case 'fim': return fimFase(m);
       case 'reacao': return reacaoVoa(m.id, m.e);
       case 'sistema':
-        if (m.tipo === 'partida') { toast('🆕 Nova partida! Pontos zerados', 'bom'); Som.tocar('rodada'); }
-        else if (m.tipo === 'entrou') { Som.tocar('pop'); toast(m.texto); } else Som.tocar('sair');
+        if (m.tipo === 'entrou') { Som.tocar('pop'); toast(m.texto); } else Som.tocar('sair');
         return;
       case 'expulso': E.saindo = true; $('#recon-txt').textContent = m.motivo; $('#ov-recon').classList.add('on'); return;
       case 'erro': return falhou(m.texto, true);
@@ -176,7 +174,7 @@
   }
 
   function bemvindo(m) {
-    E.eu = m.voce; E.rodadasPorPartida = m.config.rodadasPorPartida;
+    E.eu = m.voce;
     $('#ov-recon').classList.remove('on');
     const primeira = !E.emJogo;
     E.emJogo = true; E.querEntrar = false;
@@ -190,45 +188,44 @@
     atualizarJogadores(m.jogadores);
     const st = m.estado;
     if (st.fase === 'jogando' && st.rodada) novaRodada(st.rodada, true);
-    else if (st.fase === 'inicio') contagem(st.resta);
-    else if (st.ultima) { if (!E.rodada) esperar('Rodada acabando… a próxima já vem!'); }
-    else esperar('Aguardando a rodada…');
+    else if (st.fase === 'inicio') { esperar('A primeira fase já vai começar…'); contagem(st.resta); }
+    else if (st.fase === 'festa') { if (!E.rodada) esperar('Fase completa! 🎉 A próxima já vem…'); }
+    else esperar('Preparando a fase…');
   }
 
-  // ---------------- jogadores / ranking ----------------
+  // ---------------- jogadores / equipe ----------------
   function atualizarJogadores(lista) {
     E.jogadores = lista;
     E.mapa = new Map(lista.map((p) => [p.id, p]));
-    $('#lbl-online').textContent = lista.filter((p) => p.online).length;
-    renderRanking();
+    const on = lista.filter((p) => p.online).length;
+    $('#lbl-online').textContent = on;
+    $('#equipe-tot').textContent = on === 1 ? 'só você' : `${on} online`;
+    renderEquipe();
     if (E.rodada && !E.encerrada) renderOutros();
   }
 
-  function renderRanking() {
+  // equipe: ninguém compete, só mostra com quantas palavras cada um ajudou nesta fase
+  function renderEquipe() {
     const ol = $('#ranking');
     const antes = new Map([...ol.children].map((li) => [li.dataset.id, li.getBoundingClientRect().top]));
-    const pontosAntes = new Map([...ol.children].map((li) => [li.dataset.id, Number(li.dataset.pts)]));
+    const qtdAntes = new Map([...ol.children].map((li) => [li.dataset.id, Number(li.dataset.q)]));
     ol.textContent = '';
-    E.jogadores.forEach((p, i) => {
+    E.jogadores.forEach((p) => {
       const li = document.createElement('li');
-      li.dataset.id = p.id; li.dataset.pts = p.pontos;
+      li.dataset.id = p.id; li.dataset.q = p.qtd;
       li.style.setProperty('--cor', p.cor);
       if (p.id === E.eu) li.classList.add('eu');
       if (!p.online) li.classList.add('offline');
-      const medalha = ['🥇', '🥈', '🥉'][i] || String(i + 1);
-      li.innerHTML = `<span class="pos"></span><span class="av"></span><span class="nome"><b></b><small></small></span><span class="pts"></span>`;
-      li.querySelector('.pos').textContent = p.pontos > 0 ? medalha : String(i + 1);
+      li.innerHTML = `<span class="av"></span><span class="nome"><b></b><small></small></span><span class="pts"></span>`;
       li.querySelector('.av').textContent = p.avatar;
       li.querySelector('.nome b').textContent = p.nome + (p.id === E.eu ? ' (você)' : '');
-      const sm = li.querySelector('.nome small');
-      const ac = document.createElement('span'); ac.textContent = `🔤 ${p.palavras} palavra${p.palavras === 1 ? '' : 's'}`; sm.appendChild(ac);
-      if (p.qtd) { const f = document.createElement('span'); f.className = 'nesta'; f.textContent = `${p.qtd} na rodada${p.mestra ? ' 🌟' : ''}`; sm.appendChild(f); }
-      const pts = li.querySelector('.pts'); pts.textContent = p.pontos; const s = document.createElement('small'); s.textContent = 'pts'; pts.appendChild(s);
+      li.querySelector('.nome small').textContent = p.online ? `🔤 ${p.palavras} no total` : 'saiu da sala';
+      const pts = li.querySelector('.pts'); pts.textContent = p.qtd;
+      const s = document.createElement('small'); s.textContent = 'nesta fase'; pts.appendChild(s);
       ol.appendChild(li);
-      const pa = pontosAntes.get(p.id);
-      if (pa != null && p.pontos > pa) li.classList.add('brilha');
+      const qa = qtdAntes.get(p.id);
+      if (qa != null && p.qtd > qa) li.classList.add('brilha');
     });
-    // animação FLIP de reordenação
     [...ol.children].forEach((li) => {
       const a = antes.get(li.dataset.id);
       if (a == null) { li.animate([{ opacity: 0, transform: 'translateX(30px)' }, { opacity: 1, transform: 'none' }], { duration: 400, easing: 'cubic-bezier(.2,1.4,.4,1)' }); return; }
@@ -236,6 +233,8 @@
       if (Math.abs(d) > 2) li.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.2,1.2,.4,1)' });
     });
   }
+
+  const fmt = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
   // ---------------- rodada ----------------
   function contagem(ms) {
@@ -262,22 +261,20 @@
 
   function novaRodada(m, retomando) {
     E.rodada = m;
-    E.fimTs = Date.now() + m.resta;
+    E.inicioTs = Date.now() - (m.decorrido || 0);
     E.ultimoSeg = -1;
     E.encerrada = false;
     E.palavras = m.palavras;
     E.letras = new Map(Object.entries(m.letras || {}));
     E.dicas = new Set();
     E.rascunho = new Map();
-    E.ptsRodada = m.ptsRodada || 0;
-    E.qtd = m.qtd || 0;
     E.enviando = -1;
     // de cada casa, quais palavras passam por ela (H e V)
     E.porCel = new Map();
     E.palavras.forEach((w) => celulasDe(w).forEach((k) => { const o = E.porCel.get(k) || {}; o[w.dir] = w.i; E.porCel.set(k, o); }));
-    $('#ov-fim').classList.remove('on'); $('#ov-podio').classList.remove('on'); $('#ov-contagem').classList.remove('on');
+    $('#ov-fim').classList.remove('on'); $('#ov-contagem').classList.remove('on');
     $('#grade-wrap').classList.remove('esperando');
-    $('#lbl-rodada').textContent = `${m.daPartida}/${E.rodadasPorPartida}`;
+    $('#lbl-rodada').textContent = m.fase;
     aviso('');
     montarGrade(!retomando);
     renderPistas();
@@ -285,14 +282,17 @@
     renderOutros();
     const primeira = E.palavras.find((w) => !w.por);
     selecionar(primeira ? primeira.i : -1);
-    if (!retomando) { Som.tocar('rodada'); toast(`✚ Cruzadinha ${m.daPartida}: ${E.palavras.length} palavras para descobrir!`, 'bom'); }
+    if (!retomando) { Som.tocar('rodada'); toast(`✚ Fase ${m.fase}: ${E.palavras.length} palavras para a equipe!`, 'bom'); }
   }
 
   function aviso(txt, tipo = '') {
     const a = $('#aviso-linha');
+    clearTimeout(E.avisoT);
     a.className = 'aviso-linha ' + tipo;
-    if (txt) { a.textContent = txt; a.classList.remove('pisca'); void a.offsetWidth; a.classList.add('pisca'); }
-    else a.innerHTML = '&nbsp;';
+    if (!txt) { a.classList.add('vazio'); return; }
+    a.textContent = txt;
+    void a.offsetWidth; a.classList.add('pisca');
+    E.avisoT = setTimeout(() => a.classList.add('vazio'), 2400);
   }
 
   // ---------------- grade ----------------
@@ -324,9 +324,9 @@
   function ajustarGrade() {
     if (!E.rodada) return;
     const wrap = $('#grade-wrap');
-    const larg = wrap.clientWidth - 8;
-    const alto = innerWidth > 980 ? wrap.clientHeight - 8 : Math.max(220, innerHeight - 395);
-    const c = Math.floor(Math.max(18, Math.min(46, larg / E.rodada.larg, alto / E.rodada.alt)));
+    const gap = 2;
+    const larg = wrap.clientWidth - 4, alto = wrap.clientHeight - 4;
+    const c = Math.floor(Math.max(18, Math.min(innerWidth > 980 ? 52 : 46, (larg + gap) / E.rodada.larg - gap, (alto + gap) / E.rodada.alt - gap)));
     $('#grade').style.setProperty('--c', c + 'px');
   }
 
@@ -383,6 +383,7 @@
 
   function selecionar(i, cel) {
     E.sel = i;
+    E.digitou = false;
     const w = E.palavras?.[i];
     if (!w) { E.cursor = -1; return renderSelecao(); }
     if (cel != null) E.cursor = cel;
@@ -426,7 +427,7 @@
     }
   }
 
-  const pode = () => E.rodada && !E.encerrada && E.fimTs;
+  const pode = () => E.rodada && !E.encerrada;
 
   function tecla(k) {
     Som.iniciar();
@@ -438,6 +439,9 @@
     let pos = E.cursor;
     if (pos < 0 || pos >= w.len) pos = proximaLivre(w, 0);
     if (pos < 0) return;
+    // acabou de escolher a palavra e o começo já está revelado: quem digita a palavra inteira começa do início
+    if (!E.digitou && pos > 0 && E.letras.get(kk(w, 0)) === k && Array.from({ length: pos }, (_, i) => E.letras.has(kk(w, i))).every(Boolean)) pos = 0;
+    E.digitou = true;
     const naCasa = E.letras.get(kk(w, pos));
     if (naCasa) {
       // casa já revelada: quem digita a palavra inteira só "passa por cima" dela
@@ -513,7 +517,11 @@
   function montarControlesJogo() {
     $('#pista-ant').addEventListener('click', () => { Som.iniciar(); pularPista(-1); Som.tocar('clique'); });
     $('#pista-prox').addEventListener('click', () => { Som.iniciar(); pularPista(1); Som.tocar('clique'); });
-    $('#pista-txt').addEventListener('click', () => { Som.iniciar(); trocarDirecao(); });
+    // no celular, tocar na pista abre a lista de pistas; no computador, troca a direção
+    $('#pista-txt').addEventListener('click', () => { Som.iniciar(); if (celular()) abrirFolha(true); else trocarDirecao(); });
+    $('#btn-pistas').addEventListener('click', () => { Som.iniciar(); Som.tocar('clique'); abrirFolha(true); });
+    $('#btn-fechar-folha').addEventListener('click', () => abrirFolha(false));
+    $('#folha-fundo').addEventListener('click', () => abrirFolha(false));
     document.addEventListener('keydown', (ev) => {
       if (!$('#tela-jogo').classList.contains('ativa') || ev.ctrlKey || ev.metaKey || ev.altKey) return;
       if (ev.key === 'Backspace') { ev.preventDefault(); tecla('⌫'); }
@@ -535,7 +543,8 @@
         }
       } else { const k = norm(ev.key); if (k.length === 1 && ev.key.length === 1) tecla(k); }
     });
-    addEventListener('resize', ajustarGrade);
+    addEventListener('resize', () => { ajustarGrade(); if (!celular()) abrirFolha(false); });
+    if (window.ResizeObserver) new ResizeObserver(() => ajustarGrade()).observe($('#grade-wrap'));
   }
 
   // ---------------- pistas ----------------
@@ -548,12 +557,12 @@
         const t = document.createElement('span'); t.textContent = `${w.d} (${w.len})`;
         const quem = document.createElement('i');
         li.append(n, t, quem);
-        li.addEventListener('click', () => { Som.iniciar(); if (pode()) { selecionar(w.i); Som.tocar('clique'); } });
+        li.addEventListener('click', () => { Som.iniciar(); if (pode()) { selecionar(w.i); Som.tocar('clique'); if (celular()) abrirFolha(false); } });
         ol.appendChild(li);
         if (w.por) marcarPista(w);
       });
     });
-    $('#pistas-tot').textContent = `${E.palavras.filter((w) => w.por).length}/${E.palavras.length}`;
+    renderContador();
   }
 
   function marcarPista(w) {
@@ -564,9 +573,20 @@
     if (p) li.style.setProperty('--cor', p.cor);
   }
 
+  // progresso da equipe na fase
   function renderContador() {
-    $('#qtd').textContent = E.qtd;
-    $('#pts-r').textContent = E.ptsRodada;
+    const tot = E.palavras ? E.palavras.length : 0;
+    const feitas = tot ? E.palavras.filter((w) => w.por).length : 0;
+    $('#qtd').textContent = feitas; $('#tot').textContent = tot;
+    $('#pistas-tot').textContent = `${feitas}/${tot}`;
+    $('#barra-tempo').style.width = tot ? (100 * feitas / tot).toFixed(1) + '%' : '0%';
+    $('#contador').classList.toggle('quase', tot > 0 && tot - feitas <= 2 && feitas < tot);
+  }
+
+  const celular = () => innerWidth <= 980;
+  function abrirFolha(on) {
+    document.body.classList.toggle('folha-aberta', on);
+    if (on) requestAnimationFrame(() => document.querySelector('.pista.sel')?.scrollIntoView({ block: 'center' }));
   }
 
   // ---------------- respostas do servidor ----------------
@@ -577,7 +597,7 @@
     celulasDe(w).forEach((k) => E.rascunho.delete(k));
     tremer(w);
     aviso('❌ Não é essa. Tente de novo!');
-    if (E.sel === m.i) E.cursor = Math.max(0, proximaLivre(w, 0));
+    if (E.sel === m.i) { E.cursor = Math.max(0, proximaLivre(w, 0)); E.digitou = false; }
     setTimeout(renderLetras, 350);
     if (navigator.vibrate) try { navigator.vibrate(60); } catch {}
   }
@@ -593,24 +613,23 @@
     pintarResolvida(w);
     celulasDe(w).forEach((k, i) => { const c = document.querySelector(`.cel[data-k="${k}"]`); if (c) { c.style.setProperty('--d', i); c.classList.remove('vira'); void c.offsetWidth; c.classList.add('vira'); } });
     marcarPista(w);
-    $('#pistas-tot').textContent = `${E.palavras.filter((x) => x.por).length}/${E.palavras.length}`;
+    renderContador();
     const r = document.querySelector(`.cel[data-k="${kk(w, Math.floor(w.len / 2))}"]`)?.getBoundingClientRect();
     if (m.id === E.eu) {
-      E.qtd += 1; E.ptsRodada += m.pts; renderContador();
-      if (r) { ptsVoa(r.left + r.width / 2, r.top, `+${m.pts}`); FX.brilhos(r.left + r.width / 2, r.top + r.height / 2, 10 + w.len * 3, '#3ff28d'); }
+      if (r) FX.brilhos(r.left + r.width / 2, r.top + r.height / 2, 10 + w.len * 3, '#3ff28d');
       Som.tocar('achei', Math.min(3, Math.max(0, w.len - 4)));
-      aviso(`✔ ${m.p} +${m.pts}`, 'bom');
+      aviso(`✔ ${m.p}`, 'bom');
       if (navigator.vibrate) try { navigator.vibrate(30); } catch {}
     } else if (m.id) {
       const p = E.mapa.get(m.id);
       Som.tocar('outroAcertou');
-      if (p) toast(`${p.avatar} ${p.nome} acertou ${m.p} (+${m.pts})`);
+      if (p) toast(`${p.avatar} ${p.nome} achou ${m.p}`);
       if (r) FX.brilhos(r.left + r.width / 2, r.top + r.height / 2, 8, p ? p.cor : '#fff');
     }
     if (E.sel === m.i) { const prox = E.palavras.find((x) => !x.por && x.i > m.i) || E.palavras.find((x) => !x.por); selecionar(prox ? prox.i : -1); }
     renderLetras();
     const faltam = E.palavras.filter((x) => !x.por).length;
-    if (!faltam) { aviso('🎉 Cruzadinha completa!', 'bom'); FX.confete(innerWidth / 2, innerHeight * 0.4, 120, 11); }
+    if (!faltam) { E.encerrada = true; selecionar(-1); aviso('🎉 Fase completa!', 'bom'); FX.confete(innerWidth / 2, innerHeight * 0.4, 120, 11); }
   }
 
   function letraDica(m) {
@@ -629,89 +648,46 @@
     document.querySelectorAll('.pista.feita').forEach((li) => { const w = E.palavras?.[li.dataset.i]; if (w) marcarPista(w); });
   }
 
-  function fimRodada(m) {
-    E.encerrada = true; E.fimTs = 0;
-    $('#tempo').textContent = '0:00';
-    $('#barra-tempo').style.width = '0%';
-    $('#relogio').classList.remove('urgente');
-    // mostra todas as respostas na grade
-    m.palavras.forEach((w) => {
-      celulasDe({ ...w, len: w.p.length }).forEach((k, i) => {
-        if (!E.letras.has(k)) { E.letras.set(k, w.p[i]); document.querySelector(`.cel[data-k="${k}"]`)?.classList.add('faltou'); }
-      });
-    });
+  // fase completa: comemora e mostra quem ajudou
+  function fimFase(m) {
+    E.encerrada = true;
     E.rascunho.clear();
     selecionar(-1);
     renderLetras();
-    aviso(m.resolvidas === m.total ? '🎉 Cruzadinha completa!' : '⏰ Tempo esgotado!');
+    abrirFolha(false);
+    $('#tempo').textContent = fmt(m.tempoMs);
     Som.tocar('fim');
     setTimeout(() => {
-      $('#fim-rotulo').textContent = `Cruzadinha ${m.daPartida}/${E.rodadasPorPartida}`;
-      $('#fim-resumo').textContent = m.resolvidas === m.total ? `A galera resolveu as ${m.total} palavras! 🎉` : `A galera resolveu ${m.resolvidas} de ${m.total} palavras`;
+      $('#fim-rotulo').textContent = `Fase ${m.fase} completa!`;
+      $('#fim-resumo').textContent = `A equipe resolveu as ${m.palavras.length} palavras em ${fmt(m.tempoMs)} 🎉`;
       const ul = $('#fim-lista'); ul.textContent = '';
-      if (!m.placar.length) { const li = document.createElement('li'); li.className = 'ninguem'; li.textContent = 'Ninguém acertou nesta rodada 😴'; ul.appendChild(li); }
-      m.placar.forEach((q, i) => {
+      const ajudaram = m.equipe.filter((q) => q.qtd > 0);
+      if (!ajudaram.length) { const li = document.createElement('li'); li.className = 'ninguem'; li.textContent = 'As letras de dica resolveram tudo 💡'; ul.appendChild(li); }
+      ajudaram.forEach((q, i) => {
         const li = document.createElement('li'); li.style.setProperty('--i', i); li.style.setProperty('--cor', q.cor);
         if (q.id === E.eu) li.classList.add('eu');
-        const pos = document.createElement('span'); pos.className = 'pos-f'; pos.textContent = ['🥇', '🥈', '🥉'][i] || `${i + 1}º`;
         const nome = document.createElement('span'); nome.className = 'nm'; nome.textContent = `${q.avatar} ${q.nome}`;
         const res = document.createElement('span'); res.className = 'tempo'; res.textContent = `${q.qtd} palavra${q.qtd === 1 ? '' : 's'}`;
-        const p = document.createElement('span'); p.className = 'p'; p.textContent = `+${q.pts}`;
-        li.append(pos, nome, res, p); ul.appendChild(li);
+        li.append(nome, res); ul.appendChild(li);
       });
-      const faltaram = m.palavras.filter((w) => !w.por || w.por === '-');
-      $('#fim-nao').textContent = '';
-      const nin = $('#fim-ninguem'); nin.textContent = '';
-      if (faltaram.length) {
-        const t = document.createElement('p'); t.textContent = 'Ninguém acertou:'; nin.appendChild(t);
-        faltaram.slice(0, 10).forEach((w) => { const c = document.createElement('span'); c.className = 'chip-p'; c.textContent = w.p; c.title = w.d; nin.appendChild(c); });
-      }
-      $('#fim-prox').textContent = m.podio ? '🏆 Pódio da partida a seguir…' : 'Próxima cruzadinha em instantes…';
+      $('#fim-nao').textContent = m.recorde > m.fase ? `🏆 Recorde da sala: fase ${m.recorde}` : (m.fase > 1 ? '🏆 Novo recorde da sala!' : '');
+      $('#fim-ninguem').textContent = '';
+      $('#fim-prox').textContent = `Fase ${m.proximaFase.fase}: ${m.proximaFase.palavras} palavras · já vai começar`;
       $('#ov-fim').classList.add('on');
       barra($('#fim-barra'), m.proxima - 1400);
-      if (m.placar[0] && m.placar[0].id === E.eu) { FX.confete(innerWidth / 2, innerHeight * 0.3, 90, 10); Som.tocar('outroAcertou'); }
+      FX.confete(innerWidth / 2, innerHeight * 0.3, 90, 10);
+      FX.fogos(3, 350);
+      Som.tocar('podio');
     }, 1400);
   }
 
-  function podio(m) {
-    $('#ov-fim').classList.remove('on');
-    const base = $('#podio-base'); base.textContent = '';
-    const ordem = [1, 0, 2];
-    const alturas = [150, 105, 75];
-    ordem.forEach((idx) => {
-      const p = m.top[idx];
-      const d = document.createElement('div'); d.className = 'degrau p' + (idx + 1);
-      if (p) {
-        const av = document.createElement('div'); av.className = 'av-p'; av.textContent = p.avatar;
-        const n = document.createElement('div'); n.className = 'n'; n.textContent = p.nome;
-        const s = document.createElement('div'); s.className = 's'; s.textContent = `${p.pontos} pts · ${p.palavras} ✚`;
-        d.append(av, n, s);
-      }
-      const b = document.createElement('div'); b.className = 'bloco'; b.textContent = idx + 1;
-      d.appendChild(b); base.appendChild(d);
-      setTimeout(() => { b.style.height = (p ? alturas[idx] : 48) + 'px'; if (!p) d.style.opacity = '.45'; }, 200 + (2 - idx) * 300);
-    });
-    $('#ov-podio').classList.add('on');
-    barra($('#podio-barra'), m.proxima);
-    Som.tocar('podio');
-    FX.fogos(8, 300);
-    setTimeout(() => FX.chuva(200), 900);
-    if (m.top[0] && m.top[0].id === E.eu) setTimeout(() => toast('👑 Você é o campeão da partida!', 'bom'), 1000);
-  }
-
   // ---------------- relógio ----------------
+  // tempo que a equipe já está nesta fase (não há limite)
   function loopTimer() {
     requestAnimationFrame(loopTimer);
-    if (!E.rodada || !E.fimTs || E.encerrada) return;
-    const resta = Math.max(0, E.fimTs - Date.now());
-    const seg = Math.ceil(resta / 1000);
-    if (seg !== E.ultimoSeg) {
-      E.ultimoSeg = seg;
-      $('#tempo').textContent = `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}`;
-      $('#relogio').classList.toggle('urgente', seg <= 20);
-      if (seg <= 10 && seg > 0) Som.tocar('tique', seg <= 5);
-    }
-    $('#barra-tempo').style.width = (100 * resta / E.rodada.duracao).toFixed(2) + '%';
+    if (!E.rodada || E.encerrada) return;
+    const seg = Math.floor((Date.now() - E.inicioTs) / 1000);
+    if (seg !== E.ultimoSeg) { E.ultimoSeg = seg; $('#tempo').textContent = fmt(seg * 1000); }
   }
 
   // ---------------- efeitos de interface ----------------
@@ -733,12 +709,6 @@
     $('#camada-reacoes').appendChild(el);
     setTimeout(() => el.remove(), 3300);
     Som.tocar('reacao');
-  }
-
-  function ptsVoa(x, y, txt) {
-    const el = document.createElement('div'); el.className = 'pts-voa'; el.textContent = txt;
-    el.style.left = x + 'px'; el.style.top = y + 'px';
-    document.body.appendChild(el); setTimeout(() => el.remove(), 1400);
   }
 
   function barra(el, ms) {
@@ -798,7 +768,7 @@
 
     $('#btn-convidar').onclick = async () => {
       const url = location.origin + location.pathname + (params.get('srv') ? '?srv=' + encodeURIComponent(SERVIDOR) : '');
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Palavras Cruzadas ao Vivo', text: 'Bora resolver uma cruzadinha juntos? Quem acertar primeiro leva!', url }); return; } catch {} }
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Palavras Cruzadas ao Vivo', text: 'Bora resolver cruzadinhas juntos? A equipe vai passando de fase!', url }); return; } catch {} }
       try { await navigator.clipboard.writeText(url); toast('🔗 Link do jogo copiado! Mande para os amigos.'); }
       catch { prompt('Copie o link do jogo:', url); }
     };
@@ -833,7 +803,7 @@
 
     // tocar na lupa do topo: sair para trocar nome ou bichinho
     $('#btn-sair').onclick = () => {
-      if (!confirm('Sair do jogo para trocar nome ou bichinho? Seus pontos continuam guardados enquanto a partida durar.')) return;
+      if (!confirm('Sair do jogo para trocar nome ou bichinho? A equipe continua de onde parou.')) return;
       E.saindo = true;
       guardar(CHAVE_AUTO, '0');
       try { conn && conn.close(); } catch {}
@@ -905,7 +875,7 @@
   // links de volta ao menu mantêm o ?srv= dos testes
   const voltar = '../' + (params.get('srv') ? '?srv=' + encodeURIComponent(SERVIDOR) : '');
   $('#btn-menu').href = voltar; $('#lnk-menu').href = voltar;
-  esperar('Aguardando a rodada…');
+  esperar('Preparando a fase…');
   requestAnimationFrame(loopTimer);
   // Já jogou antes neste aparelho: entra direto, sem passar pela tela inicial
   if ($('#in-nome').value && (ler(CHAVE_AUTO) === '1' || params.get('entrar') === '1')) {
