@@ -1,0 +1,1141 @@
+// Simulação da colônia lunar. Roda sempre no servidor, em tempo real, com ou sem ninguém assistindo.
+// Os robôs decidem sozinhos o que fazer (recarregar, explorar, coletar amostras, minerar, construir, consertar),
+// a colônia planeja o que construir, o laboratório analisa amostras e a fábrica monta robôs novos.
+import { criarMundo, REG, CEL_EXPL, N_EXPL, sol, rng } from './mundo.js';
+import { ESTRUTURAS, ENERGIA, ROBOS, CUSTO_ROBO, TEMPO_ROBO, NOMES_ROBOS, PESQUISAS, custoPesquisa, MINERAIS, RECURSOS, A } from './dados.js';
+
+export const SEMENTE = 20261208;
+const CEL = 8;                          // grade de caminhos (8 m)
+const chaveCel = (i, j) => (i + 32768) * 65536 + (j + 32768);
+const MAX_ROBOS = 24;
+const MAX_ESTRUT = 600;
+const VERSAO = 1;
+
+const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+const r1 = (v) => Math.round(v * 10) / 10;
+const somaObj = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+const ANCORAS = {
+  energia: [48, 4], industria: [-50, 2], ciencia: [2, -50], robos: [0, 50], foguete: [120, 115], cidade: [-95, -90],
+};
+const SETOR = {
+  painel: 'energia', bateria: 'energia', reator: 'energia', fundicao: 'industria', refinaria: 'industria', vidraria: 'industria',
+  eletrolise: 'industria', silo: 'industria', laboratorio: 'ciencia', antena: 'ciencia', telescopio: 'ciencia', estufa: 'ciencia',
+  fabrica: 'robos', doca: 'robos', plataforma: 'foguete', habitat: 'cidade',
+};
+const VAGAS = { modulo: 1, doca: 2, posto: 1 };
+const ARMAZEM = { modulo: true, silo: true, posto: true };
+const MINERAVEL = { regolito: 'regolito', ilmenita: 'ilmenita', anortosito: 'anortosito', kreep: 'kreep', he3: 'he3', ferro: 'metal' };
+
+export class Colonia {
+  constructor(salvo, { ouvir = () => {}, semente = SEMENTE } = {}) {
+    this.ouvir = ouvir;            // (tipo, dados) -> avisa a rede
+    const s = salvo && salvo.versao === VERSAO ? salvo : null;
+    this.mundo = criarMundo(s ? s.semente : semente);
+    this.r = rng((Date.now() & 0xffffff) ^ 0x5bd1e995);
+    if (s) this.carregar(s); else this.novo(semente);
+    this.montarGrade();
+    this.acumPlan = 0; this.acumScan = 0;
+  }
+
+  // ---------------- estado inicial ----------------
+  novo(semente) {
+    this.e = {
+      versao: VERSAO, semente, t: 60, criado: Date.now(), nid: 1,
+      robos: [], est: [], dep: {}, descobertos: [], expl: {},
+      estoque: { metal: 50, silicio: 30, regolito: 0 },
+      energia: 40,
+      pesquisa: { pontos: 0, atual: null, feitas: {}, niveis: {} },
+      minerais: { regolito: 1 }, amostras: [], analise: null,
+      diario: [], proxMeteoro: 1800, proxNome: 0,
+      stats: { minerado: 0, km: 0, construidas: 0, robosFeitos: 0, foguetes: 0, amostras: 0 },
+      pedido: null, // suprimentos vindos da Terra
+    };
+    const mod = this.criarEstrutura('modulo', 0, 0, 0.4);
+    mod.prog = 1; mod.pronta = true;
+    this.revelar(0, 0, 60);
+    const sel = this.criarRobo('selene', 4, 10);
+    sel.nome = 'Selene';
+    this.diario('🚀', 'Pouso concluído no Mar da Tranquilidade. A Selene acordou e começou a missão.');
+    this.pensar(sel, 'Sistemas ligados. Primeiro passo: montar os painéis solares que vieram no módulo.');
+  }
+
+  carregar(s) {
+    this.e = s;
+    const ex = {};
+    for (const [k, v] of Object.entries(s.expl || {})) ex[k] = Uint8Array.from(Buffer.from(v, 'base64'));
+    this.e.expl = ex;
+    for (const r of this.e.robos) { r.caminho = null; r.plano = []; r.vaga = null; }
+    for (const o of this.e.est) o.transito = 0;
+  }
+
+  salvar() {
+    const c = { ...this.e, expl: this.explB64() };
+    c.robos = this.e.robos.map(({ caminho, plano, vaga, ...r }) => r);
+    return c;
+  }
+
+  // ---------------- ajudantes ----------------
+  id() { return this.e.nid++; }
+  // exploração em bits (8x menor) para mandar ao site
+  explBits() {
+    const o = {};
+    for (const [k, v] of Object.entries(this.e.expl)) {
+      const b = new Uint8Array(v.length / 8);
+      for (let i = 0; i < v.length; i++) if (v[i]) b[i >> 3] |= 1 << (i & 7);
+      o[k] = Buffer.from(b).toString('base64');
+    }
+    return o;
+  }
+  explB64() { const o = {}; for (const [k, v] of Object.entries(this.e.expl)) o[k] = Buffer.from(v).toString('base64'); return o; }
+  depE(id) { return this.e.dep[id] || (this.e.dep[id] = { rest: this.mundo.deposito(id)?.qtd || 0, desc: 0 }); }
+  achados() { return this.e.descobertos.map((id) => this.mundo.deposito(id)).filter(Boolean); }
+  alt(x, z) { return this.mundo.alt(x, z); }
+  get sol() { return sol(this.e.t); }
+  tem(req) {
+    if (!req) return true;
+    return req.every((q) => q.startsWith('t:') ? this.e.pesquisa.feitas[q.slice(2)] : this.e.minerais[q.slice(2)]);
+  }
+  nivel(id) { return this.e.pesquisa.niveis[id] || 0; }
+  diario(ic, txt) {
+    const d = { t: Math.round(this.e.t), ic, txt };
+    this.e.diario.push(d);
+    if (this.e.diario.length > 120) this.e.diario.splice(0, this.e.diario.length - 120);
+    this.ouvir('diario', d);
+  }
+  pensar(r, txt) { if (r.pensa !== txt) { r.pensa = txt; this.ouvir('robo', r); } }
+  prontas(tipo) { return this.e.est.filter((o) => o.pronta && (!tipo || o.tipo === tipo)); }
+  conta(tipo) { return this.e.est.filter((o) => o.tipo === tipo).length; }
+  cap(res) {
+    const silos = this.prontas('silo').length;
+    if (res === 'metal' || res === 'silicio') return 250 + silos * 200;
+    return 200 + silos * 300;
+  }
+  vagasTotais() { return this.prontas().reduce((a, o) => a + (VAGAS[o.tipo] || 0), 0); }
+  maxRobos() { return Math.min(MAX_ROBOS, 1 + this.vagasTotais() * 2); }
+  mult(id, por) { return 1 + this.nivel(id) * por; }
+
+  criarEstrutura(tipo, x, z, ang = 0) {
+    const o = { id: this.id(), tipo, x: r1(x), z: r1(z), ang: Math.round(ang * 100) / 100, prog: 0, pronta: false, hp: 1, naBase: {}, noLocal: {}, transito: 0, ativo: false, dados: {} };
+    this.e.est.push(o);
+    this.marcarGrade(o);
+    return o;
+  }
+
+  criarRobo(tipo, x, z) {
+    const T = ROBOS[tipo];
+    const nome = tipo === 'selene' ? 'Selene' : NOMES_ROBOS[this.e.proxNome++ % NOMES_ROBOS.length] + (this.e.proxNome > NOMES_ROBOS.length ? '-' + Math.ceil(this.e.proxNome / NOMES_ROBOS.length) : '');
+    const r = {
+      id: this.id(), nome, tipo, x: r1(x), z: r1(z), ang: 0, bat: this.batMax({ tipo }), acao: A.parado, prog: 0,
+      carga: {}, cargaObra: null, amostra: null, pensa: '', tarefa: '', nasceu: Math.round(this.e.t), km: 0, alvo: null,
+      plano: [], caminho: null, vaga: null,
+    };
+    this.e.robos.push(r);
+    this.ouvir('robo', r);
+    return r;
+  }
+  batMax(r) { return ROBOS[r.tipo].bat * this.mult('autonomia', 0.15); }
+  vel(r) { return ROBOS[r.tipo].vel * this.mult('motores', 0.08); }
+  cargaMax(r) { return ROBOS[r.tipo].carga; }
+  gastoMetro(r) { return (ROBOS[r.tipo].voa ? 0.16 : 0.12) / this.vel(r); }
+
+  // ---------------- grade de caminhos ----------------
+  montarGrade() {
+    this.custoCache = new Map();
+    this.ocup = new Map();
+    for (const o of this.e.est) this.marcarGrade(o);
+  }
+  marcarGrade(o) {
+    if (!this.ocup) return;
+    const rr = ESTRUTURAS[o.tipo].r;
+    const i0 = Math.floor((o.x - rr) / CEL), i1 = Math.floor((o.x + rr) / CEL);
+    const j0 = Math.floor((o.z - rr) / CEL), j1 = Math.floor((o.z + rr) / CEL);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      if (dist((i + 0.5) * CEL, (j + 0.5) * CEL, o.x, o.z) < rr + 1) this.ocup.set(chaveCel(i, j), 25);
+    }
+  }
+  celula(x, z) { return [Math.floor(x / CEL), Math.floor(z / CEL)]; }
+  custoCel(i, j) {
+    const k = chaveCel(i, j);
+    let c = this.custoCache.get(k);
+    if (c === undefined) {
+      if (this.custoCache.size > 600000) this.custoCache.clear();
+      const s = this.mundo.inclinacao((i + 0.5) * CEL, (j + 0.5) * CEL);
+      c = s > 0.8 ? Infinity : 1 + s * s * 6;
+      this.custoCache.set(k, c);
+    }
+    const o = this.ocup.get(k);
+    return o ? Math.max(c, o) : c;
+  }
+  andavel(x, z) { const [i, j] = this.celula(x, z); return isFinite(this.custoCel(i, j)); }
+
+  // A* numa janela em volta da origem e do destino
+  caminho(x0, z0, x1, z1) {
+    const [si, sj] = this.celula(x0, z0), [ti, tj] = this.celula(x1, z1);
+    if (si === ti && sj === tj) return [[x1, z1]];
+    const M = 24;
+    const bi = Math.min(si, ti) - M, bj = Math.min(sj, tj) - M;
+    const W = Math.abs(si - ti) + 2 * M + 1, H = Math.abs(sj - tj) + 2 * M + 1;
+    if (W * H > 260000) return [[x1, z1]];
+    const N = W * H;
+    const loc = (i, j) => (j - bj) * W + (i - bi);
+    const S = loc(si, sj), T = loc(ti, tj);
+    const g = new Float32Array(N).fill(Infinity);
+    const de = new Int32Array(N).fill(-1);
+    const fechado = new Uint8Array(N);
+    const custo = new Float32Array(N).fill(-1);
+    const heap = [];
+    const push = (f, i) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+    const pop = () => { const top = heap[0]; const last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const a = 2 * k + 1, b = a + 1; let m = k; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+    const tiL = ti - bi, tjL = tj - bj;
+    const h = (i) => { const dx = Math.abs((i % W) - tiL), dz = Math.abs(((i / W) | 0) - tjL); return (dx + dz + (1.414 - 2) * Math.min(dx, dz)); };
+    g[S] = 0; push(h(S), S);
+    let it = 0;
+    while (heap.length && it++ < 90000) {
+      const [, cur] = pop();
+      if (cur === T) break;
+      if (fechado[cur]) continue;
+      fechado[cur] = 1;
+      const ci = cur % W, cj = (cur / W) | 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const ni = ci + di, nj = cj + dj;
+        if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+        const n = nj * W + ni;
+        if (fechado[n]) continue;
+        let c = custo[n];
+        if (c < 0) c = custo[n] = this.custoCel(ni + bi, nj + bj);
+        if (n === T || n === S) c = Math.min(c, 2);
+        if (!isFinite(c)) continue;
+        const ng = g[cur] + c * (di && dj ? 1.414 : 1);
+        if (ng < g[n]) { g[n] = ng; de[n] = cur; push(ng + h(n), n); }
+      }
+    }
+    if (de[T] < 0) return [[x1, z1]];
+    const cels = [];
+    for (let c = T; c !== S && c >= 0; c = de[c]) cels.push(c);
+    cels.reverse();
+    const pts = cels.map((c) => [((c % W) + bi + 0.5) * CEL, (((c / W) | 0) + bj + 0.5) * CEL]);
+    pts[pts.length - 1] = [x1, z1];
+    const out = [];
+    let ax = x0, az = z0, k = 0;
+    while (k < pts.length) {
+      let m = k;
+      for (let q = Math.min(pts.length - 1, k + 12); q > k; q--) if (this.reto(ax, az, pts[q][0], pts[q][1])) { m = q; break; }
+      out.push(pts[m]); ax = pts[m][0]; az = pts[m][1]; k = m + 1;
+    }
+    return out;
+  }
+  reto(x0, z0, x1, z1) {
+    const d = dist(x0, z0, x1, z1), n = Math.ceil(d / 4);
+    for (let k = 1; k < n; k++) {
+      const [i, j] = this.celula(x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n);
+      if (this.custoCel(i, j) > 2.2) return false;
+    }
+    return true;
+  }
+
+  // ---------------- exploração ----------------
+  // célula global de exploração -> [chave da região, índice]
+  explCel(ci, cj) { const ri = Math.floor(ci / N_EXPL), rj = Math.floor(cj / N_EXPL); return [ri + ',' + rj, (cj - rj * N_EXPL) * N_EXPL + (ci - ri * N_EXPL)]; }
+  explorada(x, z) { const [k, i] = this.explCel(Math.floor(x / CEL_EXPL), Math.floor(z / CEL_EXPL)); return !!this.e.expl[k]?.[i]; }
+  revelar(x, z, raio) {
+    const novas = [];
+    const i0 = Math.floor((x - raio) / CEL_EXPL), i1 = Math.floor((x + raio) / CEL_EXPL);
+    const j0 = Math.floor((z - raio) / CEL_EXPL), j1 = Math.floor((z + raio) / CEL_EXPL);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      if (dist((i + 0.5) * CEL_EXPL, (j + 0.5) * CEL_EXPL, x, z) > raio) continue;
+      const [k, idx] = this.explCel(i, j);
+      const a = this.e.expl[k] || (this.e.expl[k] = new Uint8Array(N_EXPL * N_EXPL));
+      if (a[idx]) continue;
+      a[idx] = 1; novas.push([i, j]);
+    }
+    this.nExpl = (this.nExpl ?? this.contarExpl() - novas.length) + novas.length;
+    if (novas.length) this.ouvir('expl', novas);
+    const achados = [];
+    for (const d of this.mundo.depositosPerto(x, z, raio)) {
+      const st = this.depE(d.id);
+      if (st.desc) continue;
+      st.desc = 1; this.e.descobertos.push(d.id); achados.push(d);
+      this.ouvir('dep', { id: d.id, ...st });
+    }
+    return achados;
+  }
+  contarExpl() { let n = 0; for (const a of Object.values(this.e.expl)) for (const v of a) n += v; return n; }
+  // área explorada em km²
+  explorado() { if (this.nExpl === undefined) this.nExpl = this.contarExpl(); return this.nExpl * CEL_EXPL * CEL_EXPL / 1e6; }
+
+  // ---------------- energia ----------------
+  docas() {
+    const out = [];
+    for (const o of this.prontas()) {
+      const v = VAGAS[o.tipo]; if (!v || o.hp < 0.4) continue;
+      for (let k = 0; k < v; k++) {
+        const off = o.tipo === 'modulo' ? [0, 10.5] : o.tipo === 'doca' ? [k ? 2.6 : -2.6, 0] : [0, 5.5];
+        const c = Math.cos(o.ang), s = Math.sin(o.ang);
+        out.push({ est: o, k, x: o.x + off[0] * c - off[1] * s, z: o.z + off[0] * s + off[1] * c, chave: o.id + ':' + k });
+      }
+    }
+    return out;
+  }
+  docaPerto(x, z, robo) {
+    const usadas = new Set(this.e.robos.filter((r) => r !== robo && r.vaga).map((r) => r.vaga));
+    let melhor = null, bd = Infinity, livre = null, bl = Infinity;
+    for (const d of this.docas()) {
+      const dd = dist(d.x, d.z, x, z);
+      if (dd < bd) { bd = dd; melhor = d; }
+      if (!usadas.has(d.chave) && dd < bl) { bl = dd; livre = d; }
+    }
+    // prefere uma vaga livre se não for muito mais longe
+    if (livre && bl < bd + 120) return livre;
+    return melhor;
+  }
+  distDocaMaisPerto(x, z) { let b = Infinity; for (const d of this.docas()) b = Math.min(b, dist(d.x, d.z, x, z)); return b; }
+
+  energiaCap() { return this.prontas().reduce((a, o) => a + ((ENERGIA[o.tipo]?.cap || 0) * (o.hp >= 0.4 ? 1 : 0.3)), 0); }
+
+  tickEnergia(dt) {
+    const S = this.sol;
+    let prod = 0;
+    for (const o of this.prontas()) {
+      const en = ENERGIA[o.tipo]; if (!en?.prod) continue;
+      const ef = o.hp < 0.4 ? 0.3 : 1;
+      if (o.tipo === 'reator') { if ((this.e.estoque.kreep || 0) > 0.01) { prod += en.prod * ef; this.e.estoque.kreep -= 0.0015 * dt; o.ativo = true; } else o.ativo = false; }
+      else prod += en.prod * S.luz * ef * (o.tipo === 'painel' ? this.mult('celulas', 0.12) : 1);
+    }
+    this.e.energia = Math.min(this.energiaCap(), this.e.energia + prod * dt);
+    this.prodAgora = prod;
+  }
+  gastar(qtd) { if (this.e.energia >= qtd) { this.e.energia -= qtd; return true; } return false; }
+
+  // ---------------- construções funcionando ----------------
+  tickEstruturas(dt) {
+    const E = this.e.estoque;
+    const P = this.mult('processo', 0.15);
+    let gasto = 0;
+    const usa = (o, en) => { if (o.hp < 0.4) return false; const q = (ENERGIA[o.tipo]?.gasto || 0) * dt * en; if (this.gastar(q)) { gasto += q / dt; return true; } return false; };
+    for (const o of this.prontas()) {
+      let ativo = false;
+      switch (o.tipo) {
+        case 'fundicao': if ((E.ilmenita || 0) >= 0.3 && (E.metal || 0) < this.cap('metal') && usa(o, 1)) { const q = 0.03 * P * dt; E.ilmenita -= q * 2.2; E.metal = (E.metal || 0) + q; ativo = true; } break;
+        case 'refinaria': if ((E.anortosito || 0) >= 0.3 && (E.silicio || 0) < this.cap('silicio') && usa(o, 1)) { const q = 0.025 * P * dt; E.anortosito -= q * 2.4; E.silicio = (E.silicio || 0) + q; ativo = true; } break;
+        case 'vidraria': if ((E.regolito || 0) >= 1 && (E.vidro || 0) < this.cap('vidro') && (this.precisa('vidro') || (E.vidro || 0) < 60) && usa(o, 1)) { const q = 0.02 * P * dt; E.regolito -= q * 2; E.vidro = (E.vidro || 0) + q; ativo = true; } break;
+        case 'extrator': {
+          const d = this.mundo.deposito(o.dados.dep); const st = d && this.depE(d.id);
+          if (st && st.rest > 0 && (E.agua || 0) < this.cap('agua') && usa(o, 1)) { const q = 0.02 * P * dt; st.rest -= q; E.agua = (E.agua || 0) + q; ativo = true; if (st.rest <= 0) { st.rest = 0; this.ouvir('dep', { id: d.id, ...st }); this.diario('🧊', 'O gelo desta cratera acabou. O extrator parou.'); } }
+          break;
+        }
+        case 'eletrolise': if ((E.agua || 0) >= 0.5 && (E.combustivel || 0) < this.cap('combustivel') && usa(o, 1)) { const q = 0.015 * P * dt; E.agua -= q * 1.5; E.combustivel = (E.combustivel || 0) + q; ativo = true; } break;
+        case 'estufa': if ((E.agua || 0) > 0.2 && usa(o, 1)) { E.agua -= 0.004 * dt; this.e.pesquisa.pontos += 0.01 * dt; o.dados.cresc = Math.min(1, (o.dados.cresc || 0) + dt / 3000); ativo = true; } break;
+        case 'laboratorio': ativo = usa(o, 1); if (ativo) this.e.pesquisa.pontos += 0.02 * dt * this.bonusPesquisa(); break;
+        case 'antena': ativo = usa(o, 1); break;
+        case 'telescopio': ativo = usa(o, 1); if (ativo) this.e.pesquisa.pontos += 0.03 * dt; break;
+        case 'fabrica': ativo = this.tickFabrica(o, dt, usa); break;
+        case 'plataforma': ativo = this.tickPlataforma(o, dt); break;
+        case 'reator': ativo = o.ativo; break;
+        case 'painel': ativo = this.sol.luz > 0.05; break;
+      }
+      if (o.ativo !== ativo) { o.ativo = ativo; this.ouvir('est', o); }
+    }
+    this.gastoAgora = gasto;
+    this.tickLaboratorio(dt);
+  }
+  bonusPesquisa() { return (this.prontas('antena').some((o) => o.hp >= 0.4) ? 1.3 : 1); }
+
+  tickLaboratorio(dt) {
+    const lab = this.prontas('laboratorio').find((o) => o.hp >= 0.4 && o.ativo);
+    const e = this.e;
+    if (!e.analise && e.amostras.length && lab) {
+      const a = e.amostras.shift();
+      e.analise = { ...a, prog: 0, lab: lab.id };
+      lab.dados.analise = a.mineral; this.ouvir('est', lab);
+      this.diario('🔬', `Laboratório começou a analisar a amostra de ${a.desc}.`);
+    }
+    if (e.analise) {
+      const l = e.est.find((o) => o.id === e.analise.lab);
+      if (!l || !l.ativo) return;
+      e.analise.prog += dt / 90 * this.bonusPesquisa();
+      if (e.analise.prog >= 1) {
+        const m = e.analise.mineral;
+        delete l.dados.analise; this.ouvir('est', l);
+        e.analise = null;
+        e.stats.amostras++;
+        if (!e.minerais[m]) {
+          e.minerais[m] = 1;
+          const M = MINERAIS[m];
+          e.pesquisa.pontos += M.pontos;
+          this.diario('💎', `Descoberta! ${M.nome} (${M.formula}). ${M.texto}`);
+          this.ouvir('descoberta', { mineral: m });
+        } else { e.pesquisa.pontos += 8; }
+      }
+    }
+  }
+
+  tickFabrica(o, dt, usa) {
+    const f = o.dados;
+    if (!f.robo) {
+      const vivos = this.e.robos.length + this.e.est.filter((x) => x.dados.robo).length;
+      if (vivos >= this.maxRobos() || o.hp < 0.4) return false;
+      const custo = this.custoRobo();
+      if (!this.temMateriais(custo) || this.precisaMaisQueRobo()) return false;
+      const tipo = this.tipoRoboNecessario();
+      if (!tipo) return false;
+      this.tirar(custo);
+      f.robo = tipo; f.prog = 0;
+      this.diario('🏭', `A fábrica começou a montar um ${ROBOS[tipo].nome}.`);
+      this.ouvir('est', o);
+    }
+    if (!usa(o, 1)) return false;
+    f.prog += dt / (TEMPO_ROBO * 1.5 * (1 + 0.5 * this.e.stats.robosFeitos)) * this.mult('processo', 0.15);
+    if (f.prog >= 1) {
+      const tipo = f.robo; f.robo = null; f.prog = 0;
+      const c = Math.cos(o.ang), s = Math.sin(o.ang);
+      const r = this.criarRobo(tipo, o.x + s * -11, o.z + c * 11);
+      r.ang = o.ang;
+      this.e.stats.robosFeitos++;
+      this.diario('🤖', `Nasceu ${r.nome}, ${ROBOS[tipo].nome.toLowerCase()} nº ${this.e.robos.filter((x) => x.tipo === tipo).length}! Agora a colônia tem ${this.e.robos.length} robôs.`);
+      this.pensar(r, `Olá! Sou ${r.nome}. Calibrando sensores e entrando na fila de tarefas.`);
+      this.ouvir('nasceu', { id: r.id });
+    }
+    this.ouvir('estp', o);
+    return true;
+  }
+  custoRobo() { const k = 1 + this.e.stats.robosFeitos * 0.35; return Object.fromEntries(Object.entries(CUSTO_ROBO).map(([a, b]) => [a, Math.round(b * k)])); }
+  tipoRoboNecessario() {
+    const pesos = { minerador: 3, construtor: 3, batedor: 1.4, drone: 1.1 };
+    let melhor = null, bv = Infinity;
+    for (const [t, p] of Object.entries(pesos)) {
+      if (!this.tem([ROBOS[t].req])) continue;
+      const n = this.e.robos.filter((r) => r.tipo === t).length;
+      const v = (n + 0.5) / p;
+      if (v < bv) { bv = v; melhor = t; }
+    }
+    return melhor;
+  }
+  // não gasta material em robô se a próxima construção importante está esperando esse material
+  precisaMaisQueRobo() {
+    const d = this.desejo;
+    if (!d || d === 'painel' || d === 'doca') return false;
+    const c = ESTRUTURAS[d].custo;
+    const cr = this.custoRobo();
+    return Object.entries(c).some(([k, v]) => (this.e.estoque[k] || 0) - (cr[k] || 0) < v);
+  }
+
+  tickPlataforma(o, dt) {
+    const E = this.e.estoque, f = o.dados;
+    if (!f.voo) {
+      if ((E.combustivel || 0) >= 60 && (E.he3 || 0) >= 40 && o.hp >= 0.6 && !this.e.pedido) {
+        E.combustivel -= 60; E.he3 -= 40;
+        f.voo = Math.round(this.e.t);
+        this.e.stats.foguetes++;
+        this.diario('🚀', `Lançamento! Foguete nº ${this.e.stats.foguetes} partiu com 40 de hélio-3 para a Terra.`);
+        this.ouvir('fx', { tipo: 'lancamento', est: o.id });
+        this.ouvir('est', o);
+      }
+      return false;
+    }
+    if (this.e.t - f.voo > 90) {
+      f.voo = 0; this.ouvir('est', o);
+      this.e.pedido = { chega: Math.round(this.e.t + 600) };
+    }
+    return true;
+  }
+
+  tickPedido() {
+    const p = this.e.pedido;
+    if (!p || this.e.t < p.chega) return;
+    this.e.pedido = null;
+    const E = this.e.estoque;
+    E.metal = (E.metal || 0) + 80; E.silicio = (E.silicio || 0) + 50;
+    this.e.pesquisa.pontos += 150;
+    const a = this.r() * Math.PI * 2;
+    this.ouvir('fx', { tipo: 'capsula', x: Math.cos(a) * 30, z: Math.sin(a) * 30 });
+    this.diario('📦', 'Cápsula de suprimentos da Terra pousou: +80 metal, +50 silício e dados científicos (+150 de pesquisa).');
+  }
+
+  // ---------------- pesquisa ----------------
+  tickPesquisa() {
+    const p = this.e.pesquisa;
+    if (!p.atual) p.atual = this.escolherPesquisa();
+    if (!p.atual) return;
+    const custo = custoPesquisa(p.atual, this.nivel(p.atual));
+    if (p.pontos >= custo) {
+      p.pontos -= custo;
+      const id = p.atual, P = PESQUISAS[id];
+      if (P.repete) { p.niveis[id] = (p.niveis[id] || 0) + 1; this.diario('📈', `Pesquisa concluída: ${P.nome} nível ${p.niveis[id]}. ${P.desc}`); }
+      else { p.feitas[id] = 1; this.diario('🧪', `Pesquisa concluída: ${P.nome}. ${P.desc}`); }
+      if (id === 'autonomia') for (const r of this.e.robos) this.ouvir('robo', r);
+      p.atual = this.escolherPesquisa();
+    }
+  }
+  escolherPesquisa() {
+    const p = this.e.pesquisa;
+    const novas = Object.entries(PESQUISAS).filter(([id, P]) => !P.repete && !p.feitas[id] && this.tem(P.req));
+    if (novas.length) return novas.sort((a, b) => a[1].custo - b[1].custo)[0][0];
+    const rep = Object.keys(PESQUISAS).filter((id) => PESQUISAS[id].repete);
+    return rep.sort((a, b) => custoPesquisa(a, this.nivel(a)) - custoPesquisa(b, this.nivel(b)))[0];
+  }
+
+  // ---------------- planejamento da colônia ----------------
+  temMateriais(c) { return Object.entries(c).every(([k, v]) => (this.e.estoque[k] || 0) >= v); }
+  tirar(c) { for (const [k, v] of Object.entries(c)) this.e.estoque[k] -= v; }
+  precisa(res) { const d = this.desejo; return d && (ESTRUTURAS[d].custo[res] || 0) > (this.e.estoque[res] || 0); }
+
+  // Próxima construção que a colônia quer (em ordem de prioridade)
+  desejar() {
+    const n = (t) => this.conta(t);
+    const ok = (t) => this.tem(ESTRUTURAS[t].req) && this.conta(t) < 60;
+    const robos = this.e.robos.length;
+    const prodDia = this.prontas('painel').length * 1.5 * this.mult('celulas', 0.12) + 1.2 + this.prontas('reator').length * 6;
+    const gastoPrev = this.e.est.reduce((a, o) => a + (ENERGIA[o.tipo]?.gasto || 0), 0) + robos * 0.9;
+    const capE = this.e.est.reduce((a, o) => a + (ENERGIA[o.tipo]?.cap || 0), 0);
+    const cheio = ['regolito', 'ilmenita', 'anortosito', 'metal', 'silicio'].some((k) => (this.e.estoque[k] || 0) > this.cap(k) * 0.8);
+    if (n('painel') < 2) return 'painel';
+    if (n('laboratorio') < 1) return 'laboratorio';
+    if (ok('fundicao') && n('fundicao') < 1) return 'fundicao';
+    if (ok('refinaria') && n('refinaria') < 1) return 'refinaria';
+    if (prodDia < gastoPrev * 1.3) return 'painel';
+    if (ok('bateria') && n('bateria') < 2) return 'bateria';
+    if (cheio && n('silo') < 10) return 'silo';
+    if (ok('fabrica') && n('fabrica') < 1) return 'fabrica';
+    if (ok('bateria') && capE < gastoPrev * 500 && n('bateria') < 4 + robos) return 'bateria';
+    if (robos + 1 > this.vagasTotais() * 2 && robos < MAX_ROBOS) return 'doca';
+    if (ok('extrator')) {
+      // conta só extratores com gelo ainda; quando uma cratera seca, a IA procura outra
+      const vivos = this.e.est.filter((o) => o.tipo === 'extrator' && (!o.dados.dep || (this.depE(o.dados.dep)?.rest || 0) > 0)).length;
+      const usados = new Set(this.e.est.filter((o) => o.tipo === 'extrator').map((o) => o.dados.dep));
+      const livres = this.achados().filter((d) => d.tipo === 'gelo' && !usados.has(d.id) && this.depE(d.id).rest > 50).length;
+      if (livres && vivos < Math.min(2 + Math.floor(robos / 5), 8)) return 'extrator';
+    }
+    if (ok('antena') && n('antena') < 1) return 'antena';
+    if (ok('vidraria') && n('vidraria') < 1) return 'vidraria';
+    if (ok('eletrolise') && n('eletrolise') < 1) return 'eletrolise';
+    if (ok('reator') && n('reator') < 1 + Math.floor(robos / 7)) return 'reator';
+    if (ok('posto') && this.e.t - (this.e.ultPosto || 0) > 4 * 3600 && (n('posto') < 1 || this.e.t - (this.longeDemais || -1e9) < 900 || this.e.t - (this.e.ultPosto || 0) > 10 * 3600) && this.e.est.every((o) => o.tipo !== 'posto' || o.pronta) && this.lugarPosto()) return 'posto';
+    if (ok('estufa') && (this.e.estoque.agua || 0) >= 30 && n('estufa') < 1 + Math.floor(robos / 6)) return 'estufa';
+    if (ok('telescopio') && n('telescopio') < 1) return 'telescopio';
+    if (ok('plataforma') && n('plataforma') < 1) return 'plataforma';
+    if (n('fundicao') && n('fundicao') < 1 + Math.floor(robos / 6)) return 'fundicao';
+    if (n('refinaria') && n('refinaria') < 1 + Math.floor(robos / 7)) return 'refinaria';
+    if (prodDia < gastoPrev * 1.8 && n('painel') < 80) return 'painel';
+    if (ok('bateria') && capE < gastoPrev * 900 && n('bateria') < 6 + robos) return 'bateria';
+    if (ok('habitat') && n('habitat') < Math.min(40, 1 + Math.floor(robos * 1.5)) && this.e.est.every((o) => o.tipo !== 'habitat' || o.pronta)) return 'habitat';
+    if (robos >= 4 && n('silo') < 3) return 'silo';
+    return null;
+  }
+
+  tickPlano() {
+    this.desejo = this.e.est.length < MAX_ESTRUT ? this.desejar() : null;
+    const abertas = this.e.est.filter((o) => !o.pronta).length;
+    const max = 1 + Math.floor(this.e.robos.length / 3);
+    if (this.desejo && abertas < max) {
+      const t = this.desejo, c = ESTRUTURAS[t].custo;
+      if (this.temMateriais(c)) {
+        const lugar = this.escolherLugar(t);
+        if (lugar) {
+          this.tirar(c);
+          const o = this.criarEstrutura(t, lugar.x, lugar.z, lugar.ang);
+          o.naBase = { ...c };
+          if (lugar.dep) o.dados.dep = lugar.dep;
+          if (t === 'posto') this.e.ultPosto = this.e.t;
+          if (!somaObj(o.naBase)) o.naBase = {};
+          this.diario('📐', `Nova obra: ${ESTRUTURAS[t].nome}. ${ESTRUTURAS[t].desc}`);
+          this.ouvir('est', o);
+        } else if (t === 'posto') this.semLugarPosto = this.e.t;
+      }
+    }
+    this.tickPesquisa();
+  }
+
+  livreAli(x, z, rr, tipo) {
+    for (const o of this.e.est) {
+      const folga = (tipo === 'painel' && o.tipo === 'painel') ? 1.4 : 4.5;
+      if (dist(x, z, o.x, o.z) < rr + ESTRUTURAS[o.tipo].r + folga) return false;
+    }
+    for (const d of this.mundo.depositosPerto(x, z, rr + 12)) if (d.tipo !== 'gelo') return false;
+    const h0 = this.alt(x, z);
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4;
+      if (Math.abs(this.alt(x + Math.cos(a) * rr, z + Math.sin(a) * rr) - h0) > 0.9 + rr * 0.06) return false;
+    }
+    // não fica no caminho da doca do módulo
+    if (dist(x, z, 0, 10.5) < rr + 4) return false;
+    return true;
+  }
+
+  escolherLugar(tipo) {
+    const rr = ESTRUTURAS[tipo].r;
+    if (tipo === 'extrator') {
+      const usados = new Set(this.e.est.filter((o) => o.tipo === 'extrator').map((o) => o.dados.dep));
+      const d = this.achados().filter((d) => d.tipo === 'gelo' && this.depE(d.id).rest > 50 && !usados.has(d.id))
+        .sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+      return d ? { x: d.x, z: d.z + 2, ang: 0, dep: d.id } : null;
+    }
+    if (tipo === 'posto') return this.lugarPosto();
+    const [ax, az] = ANCORAS[SETOR[tipo]] || [0, 0];
+    const passo = tipo === 'painel' ? 7.5 : 4;
+    let melhor = null, bv = Infinity;
+    for (let raio = 0; raio < 260; raio += passo) {
+      const nAng = Math.max(1, Math.round(raio * 2 * Math.PI / passo));
+      for (let k = 0; k < nAng; k++) {
+        const a = k / nAng * Math.PI * 2;
+        let x = ax + Math.cos(a) * raio, z = az + Math.sin(a) * raio;
+        if (tipo === 'painel') { x = Math.round(x / 7.5) * 7.5; z = Math.round(z / 7.5) * 7.5; }
+        const v = dist(x, z, ax, az) + Math.hypot(x, z) * 0.25;
+        if (v >= bv) continue;
+        if (Math.hypot(x, z) < 9 + rr + 6) continue;
+        if (!this.livreAli(x, z, rr, tipo)) continue;
+        bv = v; melhor = { x, z, ang: tipo === 'painel' ? 0 : Math.atan2(-x, -z) + Math.PI };
+      }
+      if (melhor) break;
+    }
+    return melhor;
+  }
+
+  lugarPosto() {
+    if (this.semLugarPosto && this.e.t - this.semLugarPosto < 600) return null;
+    if (this.cachePosto && this.e.t - this.cachePosto.t < 30) return this.cachePosto.v;
+    const docas = this.prontas().filter((o) => VAGAS[o.tipo]).concat(this.e.est.filter((o) => o.tipo === 'posto' && !o.pronta));
+    if (!docas.length) return null;
+    const rr = rng(Math.floor(this.e.t) + 7);
+    const pertoDe = (x, z) => { let b = null, bd = Infinity; for (const q of docas) { const d = dist(q.x, q.z, x, z); if (d < bd) { bd = d; b = q; } } return [b, bd]; };
+    // 1) acha o ponto ainda desconhecido mais perto da rede de docas (a fronteira)
+    let alvo = null, ad = Infinity;
+    for (let k = 0; k < 400; k++) {
+      const o = docas[Math.floor(rr() * docas.length)];
+      const a = rr() * Math.PI * 2, R = 150 + rr() * 650;
+      const x = o.x + Math.cos(a) * R, z = o.z + Math.sin(a) * R;
+      if (this.explorada(x, z)) continue;
+      const [, d] = pertoDe(x, z);
+      if (d < ad) { ad = d; alvo = [x, z]; }
+    }
+    let v = null;
+    if (alvo) {
+      // 2) o posto fica entre a doca mais perto e a fronteira
+      const [o] = pertoDe(alvo[0], alvo[1]);
+      const ang = Math.atan2(alvo[1] - o.z, alvo[0] - o.x);
+      for (const R of [380, 330, 290, 250, 220]) {
+        const x = o.x + Math.cos(ang) * R, z = o.z + Math.sin(ang) * R;
+        if (pertoDe(x, z)[1] < 200) continue;
+        for (let t = 0; t < 25 && !v; t++) {
+          const px = x + (t % 5 - 2) * 10, pz = z + (Math.floor(t / 5) - 2) * 10;
+          if (this.andavel(px, pz) && this.livreAli(px, pz, 4, 'posto')) v = { x: px, z: pz, ang: Math.atan2(-px, -pz) };
+        }
+        if (v) break;
+      }
+    }
+    this.cachePosto = { t: this.e.t, v };
+    return v;
+  }
+
+  // demanda de mineração: o que falta para a próxima obra e para manter o armazém abastecido
+  demandas() {
+    const E = this.e.estoque, out = [];
+    const quer = (res, q) => { if ((E[res] || 0) < q) out.push(res); };
+    const d = this.desejo;
+    const conv = (res) => res === 'metal' ? (this.prontas('fundicao').length ? 'ilmenita' : null) : res === 'silicio' ? (this.prontas('refinaria').length ? 'anortosito' : null) : res === 'vidro' ? 'regolito' : (MINERAVEL[res] ? res : null);
+    if (d) for (const [res, q] of Object.entries(ESTRUTURAS[d].custo)) if ((E[res] || 0) < q) { const m = conv(res); if (m) out.push(m); if (res === 'metal' && this.e.minerais.ferro) out.push('ferro'); }
+    if ((E.metal || 0) < 70 && this.prontas('fundicao').length) quer('ilmenita', 50);
+    if ((E.silicio || 0) < 60 && this.prontas('refinaria').length) quer('anortosito', 50);
+    if (this.prontas('fabrica').length) { quer('ilmenita', 70); quer('anortosito', 50); }
+    quer('regolito', 60);
+    if (this.prontas('reator').length || this.tem(['t:reator'])) quer('kreep', 40);
+    if (this.prontas('plataforma').length) quer('he3', 50);
+    return [...new Set(out)].filter((m) => m === 'regolito' || m === 'ferro' ? (m === 'regolito' || this.e.minerais.ferro) : this.e.minerais[m]);
+  }
+
+  // ---------------- robôs: decisão ----------------
+  decidir(r) {
+    const T = ROBOS[r.tipo];
+    const bat = r.bat / this.batMax(r);
+    const S = this.sol;
+    const doca = this.docaPerto(r.x, r.z, r);
+    const dDoca = doca ? dist(r.x, r.z, doca.x, doca.z) : 0;
+    r.alvo = null; r.cargaObra = r.cargaObra && this.e.est.find((o) => o.id === r.cargaObra && !o.pronta) ? r.cargaObra : null;
+
+    // 1. bateria
+    const reserva = dDoca * this.gastoMetro(r) * 1.3 + this.batMax(r) * 0.12;
+    if (r.bat < reserva || bat < 0.2) return this.planoRecarga(r, doca, `Bateria em ${Math.round(bat * 100)}%. Voltando para a doca (${Math.round(dDoca)} m) antes que acabe.`);
+    // noite sem energia guardada: hiberna na doca
+    if (!S.dia && this.e.energia < 6 && bat < 0.55 && !T.voa) return this.planoRecarga(r, doca, 'Noite lunar e a rede está sem energia. Vou hibernar na doca, com o aquecedor ligado, até o Sol nascer.', true);
+
+    // 2. carga que precisa ir para algum lugar
+    if (r.amostra) return this.planoEntregarAmostra(r);
+    if (somaObj(r.carga) > 0.5 && !r.cargaObra) return this.planoDescarregar(r);
+    if (r.cargaObra) { const o = this.e.est.find((x) => x.id === r.cargaObra); if (o) return this.planoEntregarObra(r, o); }
+
+    const papel = r.tipo;
+    const ordem = papel === 'minerador' ? ['reparo', 'minerar', 'obra', 'amostra', 'explorar', 'estoque']
+      : papel === 'construtor' ? ['reparo', 'obra', 'minerar', 'amostra', 'estoque', 'explorar']
+      : papel === 'batedor' || papel === 'drone' ? ['amostra', 'explorar', 'reparo', 'obra', 'minerar']
+      : ['reparo', 'obra', 'amostra', 'minerar', 'explorar', 'estoque'];
+    for (const o of ordem) {
+      const p = this['plano_' + o]?.(r);
+      if (p) return p;
+    }
+    // nada para fazer: completa a bateria, faz ronda de inspeção ou estaciona
+    if (bat < 0.9 && doca) return this.planoRecarga(r, doca, 'Tudo em dia por aqui. Vou completar a bateria na doca.');
+    if (this.r() < 0.6) { const p = this.plano_ronda(r); if (p) return p; }
+    const a = r.id * 2.399, R = 24 + (r.id % 4) * 5;
+    r.tarefa = 'Estacionado'; this.pensar(r, 'Sem tarefas agora. Estacionado ao lado da base, esperando a próxima missão.');
+    return [{ f: 'ir', x: Math.cos(a) * R, z: Math.sin(a) * R }, { f: 'esperar', s: 40 + this.r() * 40 }];
+  }
+
+  planoRecarga(r, doca, txt, hibernar = false) {
+    this.pensar(r, txt);
+    r.tarefa = hibernar ? 'Hibernando' : 'Recarregando';
+    if (!doca) return [{ f: 'esperar', s: 10, acao: A.recarregar }];
+    r.vaga = doca.chave;
+    return [{ f: 'ir', x: doca.x, z: doca.z, perto: 0.6 }, { f: 'recarregar', vaga: doca.chave, est: doca.est.id, hib: hibernar }];
+  }
+
+  armazemPerto(x, z) {
+    let b = null, bd = Infinity;
+    for (const o of this.prontas()) if (ARMAZEM[o.tipo]) { const d = dist(o.x, o.z, x, z); if (d < bd) { bd = d; b = o; } }
+    return b;
+  }
+  pontoJunto(o, x, z, folga = 2.5) {
+    const rr = ESTRUTURAS[o.tipo].r + folga;
+    const a = Math.atan2(z - o.z, x - o.x);
+    return { x: o.x + Math.cos(a) * rr, z: o.z + Math.sin(a) * rr };
+  }
+
+  planoDescarregar(r) {
+    const a = this.armazemPerto(r.x, r.z); if (!a) return null;
+    const p = this.pontoJunto(a, r.x, r.z);
+    const o = Object.entries(r.carga).filter(([, v]) => v > 0.5).map(([k, v]) => `${Math.round(v)} de ${RECURSOS[k]?.nome.toLowerCase() || k}`).join(', ');
+    this.pensar(r, `Caçamba com ${o}. Levando para o ${ESTRUTURAS[a.tipo].nome.toLowerCase()}.`);
+    r.tarefa = 'Levando carga ao armazém';
+    return [{ f: 'ir', x: p.x, z: p.z }, { f: 'virar', x: a.x, z: a.z }, { f: 'descarregar', est: a.id }];
+  }
+
+  planoEntregarAmostra(r) {
+    const lab = this.prontas('laboratorio')[0] || this.prontas('modulo')[0];
+    const p = this.pontoJunto(lab, r.x, r.z);
+    this.pensar(r, `Levando a amostra de ${r.amostra.desc} para ${lab.tipo === 'laboratorio' ? 'o laboratório analisar' : 'guardar no módulo até o laboratório ficar pronto'}.`);
+    r.tarefa = 'Levando amostra';
+    return [{ f: 'ir', x: p.x, z: p.z }, { f: 'virar', x: lab.x, z: lab.z }, { f: 'entregarAmostra' }];
+  }
+
+  planoEntregarObra(r, o) {
+    const p = this.pontoJunto(o, r.x, r.z, 2);
+    this.pensar(r, `Levando material para a obra: ${ESTRUTURAS[o.tipo].nome.toLowerCase()}.`);
+    r.tarefa = 'Abastecendo obra';
+    return [{ f: 'ir', x: p.x, z: p.z }, { f: 'virar', x: o.x, z: o.z }, { f: 'entregarObra', est: o.id }];
+  }
+
+  plano_reparo(r) {
+    if (ROBOS[r.tipo].obra <= 0) return null;
+    const ocup = new Set(this.e.robos.filter((x) => x !== r && x.alvo?.reparo).map((x) => x.alvo.reparo));
+    const o = this.e.est.filter((o) => o.pronta && o.hp < 0.999 && !ocup.has(o.id)).sort((a, b) => dist(a.x, a.z, r.x, r.z) - dist(b.x, b.z, r.x, r.z))[0];
+    if (!o || !this.alcanca(r, o.x, o.z)) return null;
+    r.alvo = { reparo: o.id };
+    const p = this.pontoJunto(o, r.x, r.z, 1.8);
+    this.pensar(r, `${ESTRUTURAS[o.tipo].nome} danificado (${Math.round(o.hp * 100)}%). Indo soldar as placas.`);
+    r.tarefa = 'Consertando';
+    return [{ f: 'ir', x: p.x, z: p.z }, { f: 'virar', x: o.x, z: o.z }, { f: 'reparar', est: o.id }];
+  }
+
+  plano_obra(r) {
+    if (ROBOS[r.tipo].obra <= 0) return null;
+    const obras = this.e.est.filter((o) => !o.pronta).sort((a, b) => a.id - b.id);
+    for (const o of obras) {
+      const naBase = somaObj(o.naBase);
+      const nos = this.e.robos.filter((x) => x !== r && x.alvo?.obra === o.id).length;
+      if (naBase > 0.01 && nos < 2) {
+        const a = this.armazemPerto(o.x, o.z); if (!a) continue;
+        r.alvo = { obra: o.id };
+        const p = this.pontoJunto(a, r.x, r.z);
+        this.pensar(r, `Obra nova: ${ESTRUTURAS[o.tipo].nome.toLowerCase()}. Vou buscar ${Object.entries(o.naBase).filter(([, v]) => v > 0).map(([k, v]) => `${Math.ceil(v)} de ${RECURSOS[k].nome.toLowerCase()}`).join(', ')} no armazém.`);
+        r.tarefa = 'Buscando material';
+        return [{ f: 'ir', x: p.x, z: p.z }, { f: 'virar', x: a.x, z: a.z }, { f: 'pegarObra', est: o.id }];
+      }
+      if (naBase <= 0.01 && !o.transito && nos < 3) {
+        r.alvo = { obra: o.id };
+        const p = this.pontoJunto(o, r.x, r.z, 1.6);
+        this.pensar(r, o.prog > 0 ? `Continuando a construção: ${ESTRUTURAS[o.tipo].nome.toLowerCase()} (${Math.round(o.prog * 100)}%).` : `Material entregue. Começando a imprimir ${ESTRUTURAS[o.tipo].nome.toLowerCase()} com regolito sinterizado.`);
+        r.tarefa = 'Construindo';
+        return [{ f: 'ir', x: p.x, z: p.z }, { f: 'virar', x: o.x, z: o.z }, { f: 'construir', est: o.id }];
+      }
+    }
+    return null;
+  }
+
+  alcanca(r, x, z) {
+    const ida = dist(r.x, r.z, x, z) * 1.25, volta = this.distDocaMaisPerto(x, z) * 1.25;
+    return (ida + volta) * this.gastoMetro(r) + 25 < r.bat;
+  }
+
+  plano_amostra(r) {
+    if (!ROBOS[r.tipo].carga) return null;
+    const conhecidas = new Set([...Object.keys(this.e.minerais), ...this.e.amostras.map((a) => a.mineral), this.e.analise?.mineral, ...this.e.robos.filter((x) => x !== r).map((x) => x.amostra?.mineral || x.alvo?.amostra)]);
+    const cand = this.achados().filter((d) => !conhecidas.has(d.tipo) && this.alcanca(r, d.x, d.z))
+      .sort((a, b) => dist(a.x, a.z, r.x, r.z) - dist(b.x, b.z, r.x, r.z));
+    const d = cand[0]; if (!d) return null;
+    r.alvo = { amostra: d.tipo, dep: d.id };
+    const a = Math.atan2(r.z - d.z, r.x - d.x);
+    this.pensar(r, `Achei ${this.descDep(d)} a ${Math.round(dist(d.x, d.z, r.x, r.z))} m. Vou coletar uma amostra com o braço para o laboratório.`);
+    r.tarefa = 'Coletando amostra';
+    return [{ f: 'ir', x: d.x + Math.cos(a) * 3.2, z: d.z + Math.sin(a) * 3.2 }, { f: 'virar', x: d.x, z: d.z }, { f: 'amostra', dep: d.id }];
+  }
+  descDep(d) { const t = { ilmenita: 'rocha escura e metálica', anortosito: 'rocha clara das terras altas', gelo: 'cristais brilhando no fundo da cratera', kreep: 'rocha marrom com leve radioatividade', he3: 'regolito com leitura estranha de gás', ferro: 'pedaços de metal de um meteorito', olivina: 'cristais verde-oliva', vidro: 'contas de vidro alaranjado', armalcolita: 'cristais escuros e raros', troilita: 'grãos dourados de brilho metálico', apatita: 'cristais esverdeados translúcidos', espinelio: 'uma rocha rosada', piroxferroita: 'cristais amarelados', zircao: 'grãos vermelhos minúsculos', tranquilitita: 'agulhas avermelhadas', changesita: 'cristais incolores muito raros', rochaTerra: 'uma rocha que não parece lunar' }; return t[d.tipo] || 'algo diferente'; }
+
+  plano_minerar(r) {
+    if (ROBOS[r.tipo].broca <= 0) return null;
+    const dem = this.demandas();
+    if (!dem.length) return null;
+    // uma demanda que ninguém está atendendo, de preferência
+    const ocupados = this.e.robos.filter((x) => x !== r && x.alvo?.minerar).map((x) => x.alvo.minerar);
+    const ordem = dem.slice().sort((a, b) => ocupados.filter((x) => x === a).length - ocupados.filter((x) => x === b).length);
+    for (const res of ordem) {
+      if (ocupados.filter((x) => x === res).length >= 2 && r.tipo !== 'minerador') continue;
+      if (res === 'regolito') {
+        const p = this.lugarRegolito(r);
+        r.alvo = { minerar: 'regolito' };
+        this.pensar(r, this.desejo && this.precisa('regolito') ? `Preciso de regolito para ${ESTRUTURAS[this.desejo].nome.toLowerCase()}. Vou escavar aqui perto da base.` : 'Escavando regolito para o estoque da base.');
+        r.tarefa = 'Escavando regolito';
+        return [{ f: 'ir', x: p.x, z: p.z }, { f: 'minerar', res: 'regolito' }];
+      }
+      const usados = this.e.robos.filter((x) => x !== r && x.alvo?.dep).map((x) => x.alvo.dep);
+      const d = this.achados().filter((d) => d.tipo === res && this.depE(d.id).rest > 1 && usados.filter((u) => u === d.id).length < 2 && this.alcanca(r, d.x, d.z))
+        .sort((a, b) => dist(a.x, a.z, 0, 0) + dist(a.x, a.z, r.x, r.z) * 0.5 - dist(b.x, b.z, 0, 0) - dist(b.x, b.z, r.x, r.z) * 0.5)[0];
+      if (!d) continue;
+      r.alvo = { minerar: res, dep: d.id };
+      const a = Math.atan2(r.z - d.z, r.x - d.x) + (this.r() - 0.5) * 0.8;
+      const pq = this.desejo && Object.keys(ESTRUTURAS[this.desejo].custo).find((k) => this.precisa(k));
+      this.pensar(r, pq ? `Falta ${RECURSOS[pq].nome.toLowerCase()} para ${ESTRUTURAS[this.desejo].nome.toLowerCase()}. Vou minerar ${RECURSOS[res].nome.toLowerCase()} a ${Math.round(dist(d.x, d.z, r.x, r.z))} m.` : `Estoque de ${RECURSOS[MINERAVEL[res]].nome.toLowerCase()} baixo. Indo minerar ${RECURSOS[res].nome.toLowerCase()}.`);
+      r.tarefa = 'Minerando ' + RECURSOS[res].nome.toLowerCase();
+      return [{ f: 'ir', x: d.x + Math.cos(a) * 3.4, z: d.z + Math.sin(a) * 3.4 }, { f: 'virar', x: d.x, z: d.z }, { f: 'minerar', res, dep: d.id }];
+    }
+    return null;
+  }
+  plano_ronda(r) {
+    const l = this.prontas().filter((o) => o.tipo !== 'painel' && dist(o.x, o.z, r.x, r.z) < 400);
+    if (!l.length) return null;
+    const o = l[Math.floor(this.r() * l.length)];
+    const p = this.pontoJunto(o, r.x + (this.r() - 0.5) * 20, r.z + (this.r() - 0.5) * 20, 3);
+    r.tarefa = 'Ronda de inspeção';
+    this.pensar(r, `Ronda de inspeção: conferindo ${ESTRUTURAS[o.tipo].nome.toLowerCase()} com o scanner.`);
+    return [{ f: 'ir', x: p.x, z: p.z }, { f: 'virar', x: o.x, z: o.z }, { f: 'escanear', inspecao: o.id }];
+  }
+  plano_estoque(r) {
+    if (ROBOS[r.tipo].broca <= 0) return null;
+    if ((this.e.estoque.regolito || 0) > this.cap('regolito') * 0.7) return null;
+    const p = this.lugarRegolito(r);
+    r.alvo = { minerar: 'regolito' };
+    this.pensar(r, 'Sem obra agora. Vou juntar regolito para as próximas construções.');
+    r.tarefa = 'Escavando regolito';
+    return [{ f: 'ir', x: p.x, z: p.z }, { f: 'minerar', res: 'regolito' }];
+  }
+  lugarRegolito(r) {
+    for (let t = 0; t < 40; t++) {
+      const a = this.r() * Math.PI * 2, d = 35 + this.r() * 45;
+      const x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (this.e.est.every((o) => dist(o.x, o.z, x, z) > ESTRUTURAS[o.tipo].r + 6) && this.mundo.inclinacao(x, z) < 0.2) return { x, z };
+    }
+    return { x: -30, z: -30 };
+  }
+
+  plano_explorar(r) {
+    if (r.tipo !== 'batedor' && r.tipo !== 'drone' && r.tipo !== 'selene') {
+      const exploradores = this.e.robos.filter((x) => x !== r && x.alvo?.explorar).length;
+      if (exploradores >= Math.max(1, Math.floor(this.e.robos.length / 5))) return null;
+    }
+    const raio = ROBOS[r.tipo].scan;
+    const outros = this.e.robos.filter((x) => x !== r && x.alvo?.explorar).map((x) => x.alvo.explorar);
+    let melhor = null, bv = Infinity;
+    const alcance = Math.max(60, (r.bat - 25) / this.gastoMetro(r) / 2.6);
+    for (let q = 0; q < 500; q++) {
+      const a = this.r() * Math.PI * 2, d = 30 + Math.sqrt(this.r()) * Math.min(alcance, 900);
+      const x = r.x + Math.cos(a) * d, z = r.z + Math.sin(a) * d;
+      if (this.explorada(x, z)) continue;
+      const dr = dist(x, z, r.x, r.z), dd = this.distDocaMaisPerto(x, z);
+      if ((dr * 1.3 + dd * 1.3) * this.gastoMetro(r) + 22 > r.bat) continue;
+      if (outros.some(([ox, oz]) => dist(ox, oz, x, z) < raio * 2.2)) continue;
+      if (!ROBOS[r.tipo].voa && !this.andavel(x, z)) continue;
+      // prefere a fronteira (perto do que já conhece) e perto de uma doca
+      const v = dr + dd * 0.7 + this.r() * 25;
+      if (v < bv) { bv = v; melhor = [x, z]; }
+    }
+    if (!melhor) { this.longeDemais = this.e.t; return null; }
+    r.alvo = { explorar: melhor };
+    const km2 = this.explorado().toFixed(2).replace('.', ',');
+    const dirs = ['leste', 'sudeste', 'sul', 'sudoeste', 'oeste', 'noroeste', 'norte', 'nordeste'];
+    const dir = dirs[((Math.round(Math.atan2(melhor[1] - r.z, melhor[0] - r.x) / (Math.PI / 4)) % 8) + 8) % 8];
+    const falta = this.mineraisFaltando();
+    this.pensar(r, falta ? `Já mapeamos ${km2} km². Ainda não achei ${falta}. Vou investigar a região ${dir}.` : `Já mapeamos ${km2} km². Seguindo para ${dir} para escanear terreno novo.`);
+    r.tarefa = 'Explorando';
+    return [{ f: 'ir', x: melhor[0], z: melhor[1], scan: true }, { f: 'escanear' }];
+  }
+  mineraisFaltando() {
+    const achou = new Set(this.achados().map((d) => d.tipo));
+    const quero = ['ilmenita', 'anortosito', 'gelo', 'kreep', 'he3'].filter((t) => !achou.has(t));
+    const nomes = { ilmenita: 'minério de metal', anortosito: 'rocha com silício', gelo: 'gelo', kreep: 'tório (KREEP)', he3: 'hélio-3' };
+    return quero.length ? nomes[quero[0]] : null;
+  }
+
+  // ---------------- robôs: execução ----------------
+  tickRobo(r, dt) {
+    const T = ROBOS[r.tipo];
+    const S = this.sol;
+    // painel solar pequeno do próprio robô
+    if (!T.voa) r.bat = Math.min(this.batMax(r), r.bat + 0.12 * S.luz * dt);
+    if (!r.plano || !r.plano.length) { r.plano = this.decidir(r); r.prog = 0; r.caminho = null; this.ouvir('robo', r); }
+    const p = r.plano[0];
+    if (!p) return;
+    const fim = () => { r.plano.shift(); r.prog = 0; r.caminho = null; if (!r.plano.length) { r.acao = A.parado; } };
+    const aborta = () => { r.plano = []; r.prog = 0; r.caminho = null; r.acao = A.parado; };
+    const drena = (q) => { r.bat = Math.max(0, r.bat - q * dt); };
+
+    switch (p.f) {
+      case 'esperar':
+        r.acao = p.acao ?? A.parado; drena(0.02);
+        p.s -= dt; if (p.s <= 0) fim();
+        break;
+      case 'ir': {
+        const voa = T.voa;
+        if (!r.caminho) { r.caminho = voa ? [[p.x, p.z]] : this.caminho(r.x, r.z, p.x, p.z); r.ci = 0; }
+        const alvo = r.caminho[r.ci];
+        if (!alvo) { fim(); break; }
+        const dx = alvo[0] - r.x, dz = alvo[1] - r.z, d = Math.hypot(dx, dz);
+        const ultimo = r.ci === r.caminho.length - 1;
+        if (d < (ultimo ? (p.perto ?? 1.2) : 3)) { r.ci++; if (r.ci >= r.caminho.length) fim(); break; }
+        const angAlvo = Math.atan2(dx, dz);
+        let da = angAlvo - r.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+        const giro = (voa ? 3 : 1.4) * dt;
+        r.ang += Math.max(-giro, Math.min(giro, da));
+        const incl = voa ? 0 : this.mundo.inclinacao(r.x, r.z);
+        const v = this.vel(r) * (Math.abs(da) > 0.9 ? 0.25 : 1) * (1 - Math.min(0.55, incl * 0.8));
+        const passo = Math.min(d, v * dt);
+        r.x += Math.sin(r.ang) * passo; r.z += Math.cos(r.ang) * passo;
+        r.km += passo / 1000; this.e.stats.km += passo / 1000;
+        r.acao = voa ? A.voar : A.andar;
+        drena(this.gastoMetro(r) * this.vel(r) * (1 + incl));
+        if (p.scan) { r.scanT = (r.scanT || 0) + dt; if (r.scanT > 1.5) { r.scanT = 0; this.achar(r, this.revelar(r.x, r.z, Math.min(22, T.scan * 0.3))); } }
+        // conferir bateria no caminho
+        if (r.bat < this.batMax(r) * 0.1 && !r.plano.some((q) => q.f === 'recarregar')) aborta();
+        break;
+      }
+      case 'virar': {
+        const ang = Math.atan2(p.x - r.x, p.z - r.z);
+        let da = ang - r.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+        const g = 1.6 * dt; r.ang += Math.max(-g, Math.min(g, da)); r.acao = A.parado;
+        if (Math.abs(da) < 0.05) fim();
+        break;
+      }
+      case 'escanear':
+        r.acao = A.escanear; drena(0.1);
+        r.prog += dt / 8;
+        if (r.prog >= 1) {
+          this.achar(r, this.revelar(r.x, r.z, T.scan));
+          if (p.inspecao) { const o = this.e.est.find((x) => x.id === p.inspecao); if (o && this.r() < 0.06) { o.hp = Math.max(0.5, o.hp - 0.08); this.pensar(r, `Achei desgaste nas placas de ${ESTRUTURAS[o.tipo].nome.toLowerCase()}. Vou registrar para conserto.`); this.ouvir('est', o); } }
+          fim();
+        }
+        break;
+      case 'recarregar': {
+        const vagaOk = this.docas().find((d) => d.chave === p.vaga);
+        if (!vagaOk) { r.vaga = null; aborta(); break; }
+        const ocupada = this.e.robos.some((x) => x !== r && x.vaga === p.vaga && x.acao === A.recarregar || x !== r && x.vaga === p.vaga && x.acao === A.hibernar);
+        if (ocupada) { r.acao = A.parado; r.prog += dt; if (r.prog > 20) { r.vaga = null; aborta(); } break; }
+        const taxa = 3.2 * dt;
+        const max = this.batMax(r);
+        if (this.gastar(Math.min(taxa, max - r.bat))) r.bat = Math.min(max, r.bat + taxa);
+        const hib = !this.sol.dia && this.e.energia < 1;
+        r.acao = hib || p.hib ? A.hibernar : A.recarregar;
+        if (r.bat >= max * 0.97 || (p.hib && this.sol.dia) || (!hib && p.hib && r.bat > max * 0.6)) {
+          if (p.hib && this.sol.dia) this.pensar(r, 'Amanheceu! Painéis recebendo luz de novo. Voltando ao trabalho.');
+          r.vaga = null; fim();
+        }
+        break;
+      }
+      case 'descarregar': case 'entregarAmostra': case 'entregarObra': case 'pegarObra': {
+        r.acao = p.f === 'pegarObra' ? A.pegar : A.descarregar; drena(0.05);
+        r.prog += dt / 4;
+        if (r.prog < 1) break;
+        if (p.f === 'descarregar') {
+          for (const [k, v] of Object.entries(r.carga)) { this.e.estoque[k] = Math.min(this.cap(k), (this.e.estoque[k] || 0) + v); }
+          r.carga = {};
+        } else if (p.f === 'entregarAmostra') {
+          this.e.amostras.push(r.amostra);
+          this.diario('🧺', `${r.nome} entregou uma amostra de ${r.amostra.desc}${this.prontas('laboratorio').length ? ' no laboratório' : ' no módulo de pouso'}.`);
+          r.amostra = null;
+        } else if (p.f === 'pegarObra') {
+          const o = this.e.est.find((x) => x.id === p.est);
+          if (o && !o.pronta) {
+            let cabe = this.cargaMax(r) - somaObj(r.carga);
+            for (const [k, v] of Object.entries(o.naBase)) { const q = Math.min(v, cabe); if (q <= 0) continue; o.naBase[k] -= q; r.carga[k] = (r.carga[k] || 0) + q; cabe -= q; if (o.naBase[k] < 0.01) delete o.naBase[k]; }
+            o.transito++; r.cargaObra = o.id;
+            r.plano.push(...this.planoEntregarObra(r, o));
+          }
+        } else if (p.f === 'entregarObra') {
+          const o = this.e.est.find((x) => x.id === p.est);
+          if (o) { for (const [k, v] of Object.entries(r.carga)) o.noLocal[k] = (o.noLocal[k] || 0) + v; o.transito = Math.max(0, o.transito - 1); this.ouvir('est', o); }
+          r.carga = {}; r.cargaObra = null;
+        }
+        this.ouvir('robo', r);
+        fim();
+        break;
+      }
+      case 'amostra': {
+        r.acao = A.amostra; drena(0.12);
+        r.prog += dt / 9;
+        if (r.prog >= 1) {
+          const d = this.mundo.deposito(p.dep);
+          r.amostra = { mineral: d.tipo, dep: d.id, desc: this.descDep(d) };
+          this.pensar(r, `Amostra guardada no compartimento lacrado. Agora é com o laboratório.`);
+          fim(); this.ouvir('robo', r);
+        }
+        break;
+      }
+      case 'minerar': {
+        const cheio = somaObj(r.carga) >= this.cargaMax(r) - 0.01;
+        let st = null;
+        if (p.dep) { st = this.depE(p.dep); if (!st || st.rest <= 0) { if (st) this.esgotou(p.dep); fim(); break; } }
+        if (cheio) { fim(); break; }
+        if (r.bat < this.batMax(r) * 0.18) { fim(); break; }
+        r.acao = A.minerar; drena(0.22);
+        const taxa = 0.28 * ROBOS[r.tipo].broca * this.mult('brocas', 0.15) * dt;
+        const q = Math.min(taxa, this.cargaMax(r) - somaObj(r.carga), st ? st.rest : Infinity);
+        const res = MINERAVEL[p.res] || p.res;
+        r.carga[res] = (r.carga[res] || 0) + q;
+        this.e.stats.minerado += q;
+        r.prog = somaObj(r.carga) / this.cargaMax(r);
+        if (st) { st.rest -= q; r.depT = (r.depT || 0) + dt; if (r.depT > 3) { r.depT = 0; this.ouvir('dep', { id: p.dep, ...st }); } if (st.rest <= 0) { st.rest = 0; this.esgotou(p.dep); } }
+        break;
+      }
+      case 'construir': {
+        const o = this.e.est.find((x) => x.id === p.est);
+        if (!o || o.pronta) { fim(); break; }
+        if (r.bat < this.batMax(r) * 0.15) { fim(); break; }
+        r.acao = A.construir; drena(0.2);
+        o.prog = Math.min(1, o.prog + dt / (ESTRUTURAS[o.tipo].trabalho * 5) * ROBOS[r.tipo].obra * this.mult('impressao', 0.15));
+        r.prog = o.prog;
+        this.ouvir('estp', o);
+        if (o.prog >= 1) this.concluir(o, r);
+        break;
+      }
+      case 'reparar': {
+        const o = this.e.est.find((x) => x.id === p.est);
+        if (!o || o.hp >= 1) { fim(); break; }
+        r.acao = A.reparar; drena(0.18);
+        o.hp = Math.min(1, o.hp + dt / 40);
+        r.prog = o.hp;
+        this.ouvir('estp', o);
+        if (o.hp >= 1) { if (o.avaria) { delete o.avaria; this.diario('🔧', `${r.nome} consertou ${ESTRUTURAS[o.tipo].nome.toLowerCase()} depois do impacto.`); } this.ouvir('est', o); fim(); }
+        break;
+      }
+      default: fim();
+    }
+    if (r.bat <= 0.01 && r.acao !== A.recarregar && r.acao !== A.hibernar) {
+      // bateria zerada: pede socorro e se arrasta com o próprio painel
+      r.bat = 0;
+      if (!r.semBat) { r.semBat = true; this.diario('🪫', `${r.nome} ficou sem bateria no caminho. Esperando o painel solar recarregar um pouco.`); }
+      r.plano = [{ f: 'esperar', s: 60, acao: A.hibernar }];
+    } else if (r.bat > 10) r.semBat = false;
+  }
+
+  achar(r, achados) {
+    for (const d of achados) {
+      const conhecido = this.e.minerais[d.tipo];
+      this.diario('📡', `${r.nome} encontrou ${conhecido ? '' : 'algo novo: '}${this.descDep(d)} a ${Math.round(Math.hypot(d.x, d.z))} m da base.${conhecido ? ' (' + MINERAIS[d.tipo].nome + ')' : ''}`);
+      if (!conhecido && r.plano.length && (r.tipo === 'selene' || r.tipo === 'batedor' || r.tipo === 'drone')) {
+        // largou o que fazia para ir pegar a amostra
+        r.plano = []; r.alvo = null;
+      }
+    }
+  }
+
+  esgotou(depId) {
+    const d = this.mundo.deposito(depId);
+    const st = this.depE(depId);
+    if (st.avisado) return;
+    st.avisado = 1;
+    this.ouvir('dep', { id: depId, ...st });
+    this.diario('⛏️', `O depósito de ${MINERAIS[d.tipo]?.nome.toLowerCase()} a ${Math.round(Math.hypot(d.x, d.z))} m acabou.`);
+  }
+
+  concluir(o, r) {
+    o.pronta = true; o.prog = 1; o.noLocal = {};
+    this.e.stats.construidas++;
+    const nome = ESTRUTURAS[o.tipo].nome;
+    const fem = ESTRUTURAS[o.tipo].f;
+    this.diario('🏗️', `${nome} ${fem ? 'pronta' : 'pronto'}! ${fem ? 'Construída' : 'Construído'} por ${r.nome}. A colônia agora tem ${this.e.est.filter((x) => x.pronta).length} construções.`);
+    this.pensar(r, `${nome} ${fem ? 'concluída e testada' : 'concluído e testado'}. ✔`);
+    if (o.tipo === 'posto' || o.tipo === 'doca') this.diario('🔌', `Mais vagas de recarga: a colônia pode ter até ${this.maxRobos()} robôs.`);
+    this.ouvir('est', o);
+    for (const x of this.e.robos) if (x.alvo?.obra === o.id && x !== r) x.plano = [];
+  }
+
+  // ---------------- eventos ----------------
+  tickEventos() {
+    const e = this.e;
+    if (e.t >= e.proxMeteoro) {
+      e.proxMeteoro = e.t + 1800 + this.r() * 2400;
+      const a = this.r() * Math.PI * 2, d = 20 + this.r() * 300;
+      const x = Math.cos(a) * d, z = Math.sin(a) * d;
+      this.ouvir('fx', { tipo: 'meteoro', x, z });
+      const atingidas = e.est.filter((o) => o.pronta && dist(o.x, o.z, x, z) < 20).sort((a, b) => dist(a.x, a.z, x, z) - dist(b.x, b.z, x, z)).slice(0, 3);
+      if (atingidas.length) {
+        for (const o of atingidas) { o.avaria = 1; o.hp = Math.max(0.15, o.hp - (0.3 + this.r() * 0.35) * (1 - dist(o.x, o.z, x, z) / 24)); this.ouvir('est', o); }
+        this.diario('☄️', `Micrometeorito caiu a ${Math.round(d)} m da base e danificou ${atingidas.map((o) => ESTRUTURAS[o.tipo].nome.toLowerCase()).join(', ')}. Robôs vão consertar.`);
+      } else this.diario('☄️', `Um micrometeorito caiu a ${Math.round(d)} m da base. Ninguém foi atingido.`);
+    }
+    const S = this.sol;
+    if (this.diaAntes !== undefined && this.diaAntes !== S.dia) {
+      this.diario(S.dia ? '🌅' : '🌑', S.dia ? `Amanhecer do dia lunar ${S.diaN}. Os painéis voltam a gerar energia.` : `Anoitecer. Começa a noite lunar: -170 °C. ${this.prontas('bateria').length ? 'As baterias seguram a colônia.' : 'Sem baterias, os robôs vão economizar energia.'}`);
+    }
+    this.diaAntes = S.dia;
+  }
+
+  // ---------------- passo da simulação ----------------
+  tick(dt) {
+    this.e.t += dt;
+    this.tickEnergia(dt);
+    this.tickEstruturas(dt);
+    for (const r of this.e.robos) this.tickRobo(r, dt);
+    this.acumPlan += dt;
+    if (this.acumPlan >= 3) { this.acumPlan = 0; this.tickPlano(); this.tickEventos(); this.tickPedido(); }
+    // robôs parados também enxergam em volta (passivo)
+    this.acumScan += dt;
+    if (this.acumScan >= 5) { this.acumScan = 0; }
+  }
+
+  // ---------------- o que o site precisa ----------------
+  roboPub(r) {
+    return { id: r.id, nome: r.nome, tipo: r.tipo, bat: Math.round(r.bat), batMax: Math.round(this.batMax(r)), carga: Object.fromEntries(Object.entries(r.carga).map(([k, v]) => [k, Math.round(v * 10) / 10])), cargaMax: this.cargaMax(r), amostra: r.amostra?.mineral || null, pensa: r.pensa, tarefa: r.tarefa, nasceu: r.nasceu, km: Math.round(r.km * 100) / 100 };
+  }
+  estPub(o) {
+    const d = {};
+    if (o.dados.robo) { d.robo = o.dados.robo; d.rp = Math.round(o.dados.prog * 100) / 100; }
+    if (o.dados.analise) d.analise = o.dados.analise;
+    if (o.dados.voo) d.voo = o.dados.voo;
+    if (o.dados.cresc) d.cresc = Math.round(o.dados.cresc * 100) / 100;
+    return { id: o.id, tipo: o.tipo, x: o.x, z: o.z, ang: o.ang, prog: Math.round(o.prog * 1000) / 1000, pronta: o.pronta, hp: Math.round(o.hp * 100) / 100, ativo: o.ativo, d };
+  }
+  rapido() {
+    return this.e.robos.map((r) => [r.id, Math.round(r.x * 100) / 100, Math.round(r.z * 100) / 100, Math.round(r.ang * 1000) / 1000, r.acao, Math.round(r.bat / this.batMax(r) * 100), Math.round(r.prog * 100) / 100, Math.round(somaObj(r.carga) / this.cargaMax(r) * 100) / 100]);
+  }
+  resumo() {
+    const e = this.e;
+    const est = {};
+    for (const [k, v] of Object.entries(e.estoque)) if (v > 0.05) est[k] = Math.round(v * 10) / 10;
+    const p = e.pesquisa;
+    return {
+      t: Math.round(e.t), estoque: est, caps: { metal: this.cap('metal'), regolito: this.cap('regolito') },
+      energia: Math.round(e.energia), energiaCap: Math.round(this.energiaCap()), prod: Math.round((this.prodAgora || 0) * 10) / 10, gasto: Math.round((this.gastoAgora || 0) * 10) / 10,
+      pesquisa: { atual: p.atual, nome: p.atual && PESQUISAS[p.atual].nome + (PESQUISAS[p.atual].repete ? ' ' + (this.nivel(p.atual) + 1) : ''), pontos: Math.round(p.pontos), custo: p.atual ? custoPesquisa(p.atual, this.nivel(p.atual)) : 0, feitas: Object.keys(p.feitas), niveis: p.niveis },
+      minerais: Object.keys(e.minerais), amostras: e.amostras.map((a) => a.mineral), analise: e.analise ? { mineral: e.analise.mineral, prog: Math.round(e.analise.prog * 100) / 100 } : null,
+      desejo: this.desejo || null, explorado: Math.round(this.explorado() * 100) / 100, maxRobos: this.maxRobos(), stats: { ...e.stats, km: Math.round(e.stats.km * 10) / 10, minerado: Math.round(e.stats.minerado) },
+      pedido: e.pedido ? e.pedido.chega : 0, criado: e.criado,
+    };
+  }
+  inicial() {
+    return {
+      semente: this.e.semente, t: this.e.t,
+      robos: this.e.robos.map((r) => this.roboPub(r)), rapido: this.rapido(),
+      est: this.e.est.map((o) => this.estPub(o)),
+      dep: Object.entries(this.e.dep).map(([id, v]) => ({ id, rest: Math.round(v.rest), desc: v.desc })),
+      expl: this.explBits(),
+      diario: this.e.diario.slice(-60), resumo: this.resumo(),
+    };
+  }
+}

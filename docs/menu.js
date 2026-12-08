@@ -8,7 +8,8 @@
   const ler = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 
   const JOGOS = [
-    { id: 'rumo-ao-topo', nome: 'Rumo ao Topo', desc: 'Quiz ao vivo: 15 perguntas até 1 milhão. Quem chega mais alto?', cor: '#ffcf4a', tag: 'Novo!' },
+    { id: 'lua', nome: 'Lua ao Vivo', desc: 'Robôs com IA colonizam a Lua sozinhos, 24 h por dia. Assista pela câmera deles!', cor: '#9fc4ff', tag: 'Novo!', assistir: true },
+    { id: 'rumo-ao-topo', nome: 'Rumo ao Topo', desc: 'Quiz ao vivo: 15 perguntas até 1 milhão. Quem chega mais alto?', cor: '#ffcf4a', tag: 'Quiz' },
     { id: 'palavra-secreta', nome: 'Palavra Secreta', desc: 'As letras vão aparecendo: seja o primeiro a adivinhar a palavra!', cor: '#ff4fa3', tag: 'Adivinhe' },
     { id: 'caca-palavras', nome: 'Caça-Palavras', desc: 'A mesma grade para todos: quem acha mais palavras primeiro?', cor: '#29d8ff', tag: 'Procure' },
     { id: 'cinco-letras', nome: 'Cinco Letras', desc: 'Descubra a palavra de 5 letras em 6 tentativas, junto com a galera.', cor: '#3ff28d', tag: 'Deduza' },
@@ -86,7 +87,9 @@
       const antes = Number(el.dataset.on || -1);
       el.dataset.on = c.online;
       el.classList.toggle('com-gente', c.online > 0);
-      el.querySelector('.on-txt').textContent = c.online === 0 ? 'Ninguém jogando: comece a partida!' : c.online === 1 ? '1 pessoa jogando agora' : `${c.online} pessoas jogando agora`;
+      el.querySelector('.on-txt').textContent = j.assistir
+        ? (c.online === 0 ? 'Os robôs estão trabalhando: venha ver!' : c.online === 1 ? '1 pessoa assistindo agora' : `${c.online} pessoas assistindo agora`)
+        : (c.online === 0 ? 'Ninguém jogando: comece a partida!' : c.online === 1 ? '1 pessoa jogando agora' : `${c.online} pessoas jogando agora`);
       el.querySelector('.on-avs').textContent = c.avatares.join('');
       if (antes >= 0 && c.online !== antes) { const on = el.querySelector('.jogo-on'); on.classList.remove('mudou'); void on.offsetWidth; on.classList.add('mudou'); }
     });
@@ -97,7 +100,7 @@
   }
 
   function semContagem(txt) {
-    JOGOS.forEach((j) => { const el = $('#jogo-' + j.id); el.classList.remove('com-gente'); el.querySelector('.on-txt').textContent = 'Toque para jogar'; el.querySelector('.on-avs').textContent = ''; });
+    JOGOS.forEach((j) => { const el = $('#jogo-' + j.id); el.classList.remove('com-gente'); el.querySelector('.on-txt').textContent = j.assistir ? 'Toque para assistir' : 'Toque para jogar'; el.querySelector('.on-avs').textContent = ''; });
     $('#total').textContent = '–';
     $('#pill-total').classList.remove('ok');
     status(txt);
