@@ -29,6 +29,7 @@ const ARMAZEM = { modulo: true, silo: true, posto: true };
 const MINERAVEL = { regolito: 'regolito', ilmenita: 'ilmenita', anortosito: 'anortosito', kreep: 'kreep', he3: 'he3', ferro: 'metal' };
 const ESC = { selene: 1, minerador: 1.12, construtor: 1.05, batedor: 0.88, drone: 1 }; // tamanho dos robôs (igual ao site)
 const DESVIOS = [0, 0.22, 0.45, 0.7, 0.95, 1.25, 1.6, 2.0, 2.5];
+const RASTRO_MAX = 1500;     // pontos guardados por robô (≈1,5 km de marcas de pneu)
 const NIVEIS_TRAF = [3, 6, 10, 16, 24, 36, 54, 80, 120, 180, 255]; // o site fica sabendo quando uma célula passa destes
 const CRAT_NOME = 75;   // crateras a partir deste raio ganham nome quando são descobertas
 const IMPULSO = 180;    // duração do impulso do Sinal da Terra (s)
@@ -101,6 +102,7 @@ export class Colonia {
     e.impulso ??= null; e.nomes ??= {}; e.filaBat ??= []; e.infoMin ??= {}; e.roboDia ??= null; e.trip ??= {};
     e.diaN ??= Math.floor(e.t / 86400); e.proxSinal ??= 0;
     if (!this.traf) this.traf = new Map();
+    if (!this.rastros) this.rastros = new Map();
     for (const r of e.robos) { r.st ??= { obras: 0, reparos: 0, achados: 0, amostras: 0, minerado: 0 }; r.hoje ??= { obras: 0, reparos: 0, achados: 0, amostras: 0, minerado: 0, km: r.km }; r.medalhas ??= 0; }
     for (const o of e.est) if (o.pronta && o.feita == null) o.feita = null;
     // crateras grandes que já estavam no mapa não entram na fila de batismo (só as descobertas daqui em diante)
@@ -120,12 +122,16 @@ export class Colonia {
     this.traf = new Map();
     if (s.trafegoB) { const b = Buffer.from(s.trafegoB, 'base64'); for (let o = 0; o + 5 <= b.length; o += 5) this.traf.set(chaveCel(b.readInt16LE(o), b.readInt16LE(o + 2)), b.readUInt8(o + 4)); }
     delete this.e.trafegoB;
+    this.rastros = new Map();
+    if (s.rastrosB) this.lerRastros(Buffer.from(s.rastrosB, 'base64'));
+    delete this.e.rastrosB;
   }
 
   salvar() {
     const c = { ...this.e, expl: this.explB64() };
     c.robos = this.e.robos.map(({ caminho, plano, vaga, ...r }) => r);
     c.trafegoB = this.trafegoBuf(2).toString('base64');
+    c.rastrosB = this.rastrosBuf().toString('base64');
     return c;
   }
 
@@ -293,6 +299,36 @@ export class Colonia {
     const v = Math.min(255, (this.traf.get(k) || 0) + 1);
     this.traf.set(k, v);
     if (NIVEIS_TRAF.includes(v)) { this.ouvir('traf', [i, j, v]); if (v === ESTRADA_LIMPA) this.verLimpa++; }
+  }
+  // marcas de pneu: o caminho recente de cada robô (pontos a cada 1 m, em quartos de metro) para o site desenhar
+  marcarRastro(r) {
+    let l = this.rastros.get(r.id);
+    if (!l) { l = []; this.rastros.set(r.id, l); }
+    const qx = Math.max(-32767, Math.min(32767, Math.round(r.x * 4))), qz = Math.max(-32767, Math.min(32767, Math.round(r.z * 4)));
+    const n = l.length;
+    if (n && Math.hypot(qx - l[n - 2], qz - l[n - 1]) < 4) return;
+    l.push(qx, qz);
+    if (l.length > RASTRO_MAX * 2 + 200) l.splice(0, 200);
+  }
+  // [Int32 id, Uint16 n, n × (Int16 x·4, Int16 z·4)] por robô; robôs que já não existem saem primeiro quando passa do limite
+  rastrosBuf() {
+    const vivos = new Set(this.e.robos.map((r) => r.id));
+    if (this.rastros.size > vivos.size + 20) for (const id of [...this.rastros.keys()]) { if (this.rastros.size <= vivos.size + 20) break; if (!vivos.has(id)) this.rastros.delete(id); }
+    let tam = 0; for (const l of this.rastros.values()) tam += 6 + l.length * 2;
+    const b = Buffer.alloc(tam); let o = 0;
+    for (const [id, l] of this.rastros) {
+      b.writeInt32LE(id, o); b.writeUInt16LE(l.length / 2, o + 4); o += 6;
+      for (const v of l) { b.writeInt16LE(v, o); o += 2; }
+    }
+    return b;
+  }
+  lerRastros(b) {
+    for (let o = 0; o + 6 <= b.length;) {
+      const id = b.readInt32LE(o), n = b.readUInt16LE(o + 4); o += 6;
+      const l = [];
+      for (let k = 0; k < n && o + 4 <= b.length; k++, o += 4) l.push(b.readInt16LE(o), b.readInt16LE(o + 2));
+      this.rastros.set(id, l);
+    }
   }
   // células de tráfego compactadas (Int16 i, Int16 j, Uint8 passagens). Para o site vai só o nível já anunciado.
   trafegoBuf(min, niveis = false) {
@@ -1097,7 +1133,7 @@ export class Colonia {
         r.bloq = Math.max(0, (r.bloq || 0) - dt * 0.5);
         r.x = nx; r.z = nz;
         r.km += passo / 1000; this.e.stats.km += passo / 1000;
-        if (!voa) this.marcarTrafego(r);
+        if (!voa) { this.marcarTrafego(r); this.marcarRastro(r); }
         r.acao = voa ? A.voar : A.andar;
         drena(this.gastoMetro(r) * this.vel(r) * (1 + incl));
         if (p.scan) { r.scanT = (r.scanT || 0) + dt; if (r.scanT > 1.5) { r.scanT = 0; this.achar(r, this.revelar(r.x, r.z, Math.min(22, T.scan * 0.3))); } }

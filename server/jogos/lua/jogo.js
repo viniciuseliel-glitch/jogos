@@ -159,6 +159,15 @@ export class Sala {
     cliente.enviar({ t: 'bemvindo', voce: p.id, lua: resto, espectadores: this.lista() });
     const tb = this.c.trafegoBuf(3, true);
     for (let i = 0; i < tb.length; i += 50000) cliente.enviar({ t: 'lua_ini_traf', b: tb.subarray(i, i + 50000).toString('base64') });
+    // marcas de pneu em partes inteiras por robô (cada parte < ~50 kB)
+    const rb = this.c.rastrosBuf();
+    for (let o = 0, ini = 0; o <= rb.length; ) {
+      const fim = o >= rb.length;
+      const prox = fim ? o : o + 6 + rb.readUInt16LE(o + 4) * 4;
+      if (fim || (prox - ini > 50000 && o > ini)) { if (o > ini) cliente.enviar({ t: 'lua_ini_rastro', b: rb.subarray(ini, o).toString('base64') }); ini = o; }
+      if (fim) break;
+      o = prox;
+    }
     for (let i = 0; i < est.length; i += 80) cliente.enviar({ t: 'lua_ini_est', est: est.slice(i, i + 80) });
     const ks = Object.entries(expl);
     for (let i = 0; i < ks.length; i += 60) cliente.enviar({ t: 'lua_ini_expl', expl: Object.fromEntries(ks.slice(i, i + 60)) });

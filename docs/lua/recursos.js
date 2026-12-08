@@ -25,6 +25,7 @@ export function iniciarRecursos(ctx) {
 export function receberRecurso(m) {
   switch (m.t) {
     case 'lua_ini_traf': X.cena()?.carregarTrafego(m.b); return true;
+    case 'lua_ini_rastro': X.cena()?.carregarRastros(m.b); return true;
     case 'lua_bat': return receberBat(m), true;
     case 'lua_bat_erro': erroBat(m.txt); return true;
     case 'lua_sinal': R.sinal = m.s; R.sinalEm = performance.now(); hudSinal(); return true;

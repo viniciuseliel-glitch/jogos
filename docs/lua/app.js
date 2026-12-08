@@ -1,8 +1,8 @@
 // Lua ao Vivo — conexão com o servidor, interface e "diretor" de câmera.
-import { Cena } from './cena.js?v=8';
+import { Cena } from './cena.js?v=9';
 import { sol, proximaVirada, DEPOSITOS } from './mundo.js?v=6';
 import { ROBOS, ESTRUTURAS, ENERGIA, MINERAIS, PESQUISAS, RECURSOS, A, ACOES, MARCOS, custoPesquisa } from './dados.js?v=6';
-import { R as RX, iniciarRecursos, receberRecurso, bemvindoRecursos, mudancasRecursos, efeitoRecurso, hudRecursos, htmlMissao, htmlAvisos, htmlAlbum, htmlReplay, renderTripulacao, pedirTripulacao, abrirFichaRobo, renderFichaRobo, rotulosCrateras, quadroReplay } from './recursos.js?v=2';
+import { R as RX, iniciarRecursos, receberRecurso, bemvindoRecursos, mudancasRecursos, efeitoRecurso, hudRecursos, htmlMissao, htmlAvisos, htmlAlbum, htmlReplay, renderTripulacao, pedirTripulacao, abrirFichaRobo, renderFichaRobo, rotulosCrateras, quadroReplay } from './recursos.js?v=3';
 import { Som } from './som.js?v=2';
 import { iniciarTV, TV, quadroTV, eventoTV } from './tv.js?v=2';
 

@@ -45,7 +45,9 @@ float craterinhas(vec2 p, float esc, float dens){
     float tem = step(1.-dens, h21(i+g+13.1));
     float velha = .25 + .75*h21(i+g+5.9);          // crateras antigas ficam rasas e com borda gasta
     float t = length(g+o-f)/r;
-    h += tem * velha * (t<1. ? (t*t-1.)*r*.5 + r*.09*t*t*t*t : r*.09*velha/pow(1.+(t-1.)*3.5,3.));
+    // bacia sem quina na borda + borda arredondada (gaussiana): nada de contorno desenhado
+    float b = max(0., 1. - t*t);
+    h += tem * velha * r * (-.6*b*b + .13*velha*exp(-(t-1.)*(t-1.)*14.));
   }
   return h*esc;
 }
@@ -75,6 +77,7 @@ export class Cena {
     this.iniciarTrilhas();
     this.iniciarEntrada();
     this.pedrasSujas = new Set();
+    this.iniciarCascalho();
     this.estrelasCadentes = [];
     this.relogio = new THREE.Clock();
     this.fps = { soma: 0, n: 0, ruim: 0 };
@@ -229,18 +232,26 @@ export class Cena {
       Object.assign(sh.uniforms, this.estr.u);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo; varying vec3 vNM;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMundo = (modelMatrix*vec4(transformed,1.)).xyz; vNM = normalize(mat3(modelMatrix)*objectNormal);');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo; varying vec3 vNM;\nuniform sampler2D uEstr; uniform vec2 uEstrO; uniform float uEstrTam, uEstrForca;\n' + GLSL_RUIDO)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo; varying vec3 vNM;\nuniform sampler2D uEstr, uMarcas; uniform vec2 uEstrO, uMarcasO; uniform float uEstrTam, uEstrForca, uMarcasTam, uMarcasTx;\n' + GLSL_RUIDO)
         .replace('#include <color_fragment>', `#include <color_fragment>
           float distC = length(vMundo - cameraPosition);
           float var = fbm(vMundo.xz*0.045)*0.35 + fbm(vMundo.xz*0.6)*0.18;
           diffuseColor.rgb *= 0.78 + var;
+          // de perto: grão do regolito e manchinhas de material mais claro/escuro
+          float perto = 1. - smoothstep(6., 60., distC);
+          if (perto > 0.) diffuseColor.rgb *= 1. + ((vnoise(vMundo.xz*7.3) - .5)*.16 + (vnoise(vMundo.xz*31.) - .5)*.12 + (smoothstep(.72, .9, vnoise(vMundo.xz*2.3 + 7.)) - .3)*.08) * perto;
           vec2 uvE = (vMundo.xz - uEstrO) / uEstrTam;
           float gEstr = (uvE.x > 0. && uvE.y > 0. && uvE.x < 1. && uvE.y < 1.) ? smoothstep(0.02, 0.5, texture2D(uEstr, uvE).r) * uEstrForca : 0.;
           // regolito pisado: mais escuro e liso (como as trilhas da Apollo)
-          diffuseColor.rgb *= 1. - gEstr * (0.2 + 0.05 * vnoise(vMundo.xz * 3.1));`)
+          diffuseColor.rgb *= 1. - gEstr * (0.2 + 0.05 * vnoise(vMundo.xz * 3.1));
+          // marcas de pneu: regolito revirado fica mais escuro
+          vec2 uvM = (vMundo.xz - uMarcasO) / uMarcasTam;
+          float bordaM = smoothstep(0., .05, min(min(uvM.x, uvM.y), min(1. - uvM.x, 1. - uvM.y)));
+          vec4 marca = bordaM > 0. ? texture2D(uMarcas, uvM) * bordaM : vec4(0.);
+          diffuseColor.rgb *= 1. - marca.g * .16 - marca.r * .08;`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           {
-            float fade = (1. - smoothstep(25., 160., distC)) * (1. - 0.8 * gEstr);
+            float fade = (1. - smoothstep(25., 160., distC)) * (1. - 0.8 * gEstr) * (1. - 0.7 * marca.g);
             vec3 nW = normalize(vNM);
             if (fade > 0.01) {
               float e = 0.12;
@@ -248,10 +259,25 @@ export class Cena {
               float hx = relevoFino(vMundo.xz + vec2(e, 0.));
               float hz = relevoFino(vMundo.xz + vec2(0., e));
               nW = normalize(nW + vec3(-(hx-h0)/e, 0., -(hz-h0)/e) * 0.9 * fade);
+              // pedregulhos de poucos centímetros (só bem de perto)
+              float pp = (1. - smoothstep(4., 30., distC)) * (1. - 0.8 * marca.g);
+              if (pp > 0.01) {
+                float e2 = 0.03, q0 = fbm(vMundo.xz*6.5), qx = fbm((vMundo.xz + vec2(e2, 0.))*6.5), qz = fbm((vMundo.xz + vec2(0., e2))*6.5);
+                nW = normalize(nW + vec3(-(qx-q0)/e2, 0., -(qz-q0)/e2) * 0.035 * pp);
+              }
             } else {
               float e = 2.;
               float h0 = fbm(vMundo.xz*0.12);
               nW = normalize(nW + vec3(-(fbm((vMundo.xz+vec2(e,0.))*0.12)-h0), 0., -(fbm((vMundo.xz+vec2(0.,e))*0.12)-h0)) * 1.2);
+            }
+            // sulco das rodas: o relevo vem da própria textura das marcas (luz rasante mostra as garras)
+            float fm = bordaM * (1. - smoothstep(35., 110., distC));
+            if (fm > 0.01 && marca.g > 0.) {
+              float tx = uMarcasTx;
+              float mL = texture2D(uMarcas, uvM - vec2(tx, 0.)).r, mR = texture2D(uMarcas, uvM + vec2(tx, 0.)).r;
+              float mD = texture2D(uMarcas, uvM - vec2(0., tx)).r, mU = texture2D(uMarcas, uvM + vec2(0., tx)).r;
+              vec2 gr = vec2(mR - mL, mU - mD) / (2. * tx * uMarcasTam);
+              nW = normalize(nW + vec3(gr.x, 0., gr.y) * 0.05 * fm);
             }
             normal = normalize((viewMatrix*vec4(nW,0.)).xyz);
           }`);
@@ -463,6 +489,48 @@ export class Cena {
       this.scene.add(im); c.extras.push(im); c.pedrasIM.push(im);
     });
   }
+  // cascalho: pedrinhas de 4 a 30 cm espalhadas só perto da câmera (enfeite, os robôs passam por cima)
+  iniciarCascalho() {
+    if (this.qualidade === 'baixa') return;
+    const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, v = new V3();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(0.8 + 0.4 * Math.abs(Math.sin(v.x * 7.1 + v.y * 3.3 + v.z * 5.7))); if (v.y < -0.2) v.y = -0.2; p.setXYZ(i, v.x, v.y, v.z); }
+    g.computeVertexNormals();
+    const N = this.qualidade === 'alta' ? 4200 : 2800;
+    const im = new THREE.InstancedMesh(g, this.matPedra, N);
+    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.count = 0;
+    im.setColorAt(0, new THREE.Color());
+    this.scene.add(im);
+    this.cascalho = { im, N, ci: null, cj: null, sujo: false };
+  }
+  atualizarCascalho(foco) {
+    const C = this.cascalho; if (!C) return;
+    const longe = this.modo === 'mapa' || this.modo === 'aereo';
+    C.im.visible = !longe; if (longe) return;
+    const ci = Math.round(foco.x / 6), cj = Math.round(foco.z / 6);
+    if (ci === C.ci && cj === C.cj && !C.sujo) return;
+    C.ci = ci; C.cj = cj; C.sujo = false;
+    const M = this.mundo, R = 42, CEL = 4, h = (a) => { const x = Math.sin(a) * 43758.5453; return x - Math.floor(x); };
+    const cor = new THREE.Color(), eul = new THREE.Euler(), dens = C.N / (Math.PI * R * R / (CEL * CEL));
+    let n = 0;
+    const i0 = Math.floor((foco.x - R) / CEL), i1 = Math.floor((foco.x + R) / CEL), j0 = Math.floor((foco.z - R) / CEL), j1 = Math.floor((foco.z + R) / CEL);
+    for (let i = i0; i <= i1 && n < C.N; i++) for (let j = j0; j <= j1 && n < C.N; j++) {
+      const cx = (i + 0.5) * CEL - foco.x, cz = (j + 0.5) * CEL - foco.z;
+      if (cx * cx + cz * cz > R * R) continue;
+      const s = i * 127.1 + j * 311.7, q = Math.floor(h(s) * dens * 2 * (0.4 + 1.2 * h(s + 9.1)));
+      for (let k = 0; k < q && n < C.N; k++) {
+        const x = (i + h(s + k * 3.1 + 1)) * CEL, z = (j + h(s + k * 5.7 + 2)) * CEL;
+        const tam = 0.04 + Math.pow(h(s + k * 7.3 + 3), 4) * 0.28;
+        if (this.trafego(Math.floor(x / TRAF), Math.floor(z / TRAF)) >= 10 || this.pedraEscondida({ x, z, tam })) continue;
+        tmpM.compose(tmpV.set(x, M.alt(x, z) - tam * 0.15, z), tmpQ.setFromEuler(eul.set(h(s + k) * 0.5, h(s + k * 1.3) * 6.3, 0)), tmpV2.set(tam, tam * (0.45 + 0.4 * h(s + k * 2.9)), tam * (0.7 + 0.5 * h(s + k * 4.1))));
+        C.im.setMatrixAt(n, tmpM);
+        const mare = smoothstep(-0.1, 0.45, M.mare(x, z)), b = (1.05 - mare * 0.28) * (0.78 + h(s + k * 6.7) * 0.36);
+        C.im.setColorAt(n, cor.setRGB(b, b * 0.975, b * 0.94));
+        n++;
+      }
+    }
+    C.im.count = n;
+    C.im.instanceMatrix.needsUpdate = true; C.im.instanceColor.needsUpdate = true;
+  }
   // impacto de meteorito: o relevo muda, então os pedaços em volta são refeitos
   adicionarImpacto(im, animar) {
     const reg = this.mundo.adicionarImpacto(im);
@@ -564,27 +632,99 @@ export class Cena {
   }
 
   // ---------------- marcas de pneu ----------------
+  // Pintadas numa textura (janela que acompanha a câmera) que o próprio chão lê: sulco com garras do pneu
+  // (vira relevo na luz rasante) e regolito revirado mais escuro. Na Lua nada apaga: o servidor guarda o
+  // caminho recente de cada robô e o site repinta tudo quando a janela anda.
   iniciarTrilhas() {
-    const N = 5000;
+    const baixa = this.qualidade === 'baixa';
+    const N = baixa ? 1024 : 2048, TX = baixa ? 0.2 : 0.1;          // 205 m (ou 205 m em baixa, com menos detalhe)
+    const rt = new THREE.WebGLRenderTarget(N, N, { depthBuffer: false, stencilBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const MAXB = 6000;
     const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(N * 4 * 3), uv = new Float32Array(N * 4 * 2), idx = new Uint32Array(N * 6);
-    for (let i = 0; i < N; i++) { idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6); uv.set([0, 0, 1, 0, 0, 1, 1, 1], i * 8); }
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N * 4 * 3).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
+    const idx = new Uint32Array(MAXB * 6);
+    for (let i = 0; i < MAXB; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6);
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXB * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('aT', new THREE.BufferAttribute(new Float32Array(MAXB * 4 * 4), 4).setUsage(THREE.DynamicDrawUsage));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: TEX.trilha, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4 }));
-    m.frustumCulled = false; m.renderOrder = 1;
-    this.scene.add(m);
-    this.trilhas = { mesh: m, N, prox: 0 };
+    const uO = new THREE.Vector2();
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uO: { value: uO }, uTam: { value: N * TX } },
+      vertexShader: /* glsl */`attribute vec4 aT; uniform vec2 uO; uniform float uTam; varying vec4 vT;
+        void main(){ vT = aT; vec2 p = (position.xz - uO) / uTam; gl_Position = vec4(p * 2. - 1., 0., 1.); }`,
+      // vT.x: metros de lado a lado (0 = meio do robô) · vT.y: metros andados · vT.z: meia bitola · vT.w: largura da roda
+      fragmentShader: /* glsl */`varying vec4 vT;
+        void main(){
+          float d = abs(abs(vT.x) - vT.z), w = d / (vT.w * .5);
+          if (w > 1.7) discard;
+          float sulco = w < 1. ? pow(1. - w * w, .35) : 0.;
+          float g = fract(vT.y / .3 + d * 1.6);                              // garras em chevron a cada 30 cm
+          sulco *= .55 + .45 * smoothstep(.3, .42, g) * (1. - smoothstep(.78, .9, g));
+          float rev = 1. - smoothstep(.9, 1.7, w);                            // regolito revirado, um pouco mais largo que a roda
+          gl_FragColor = vec4(sulco, rev, 0., 1.);
+        }`,
+      depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    });
+    const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false;
+    const cena = new THREE.Scene(); cena.add(mesh);
+    const SEG = 80000;
+    this.trilhas = { rt, N, TX, MAXB, geo, cena, cam: new THREE.Camera(), uO, ci: null, cj: null, segs: new Float32Array(SEG * 6), SEG, ns: 0, prox: 0, fila: [], refazer: false };
+    Object.assign(this.estr.u, { uMarcas: { value: rt.texture }, uMarcasO: { value: uO }, uMarcasTam: { value: N * TX }, uMarcasTx: { value: 1 / N } });
   }
-  marcarTrilha(x0, z0, x1, z1, larg) {
-    const T = this.trilhas, i = T.prox; T.prox = (T.prox + 1) % T.N;
-    const p = T.mesh.geometry.attributes.position.array;
-    const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1, nx = -dz / l * larg / 2, nz = dx / l * larg / 2;
-    const y0 = this.mundo.alt(x0, z0) + 0.03, y1 = this.mundo.alt(x1, z1) + 0.03;
-    p.set([x0 + nx, y0, z0 + nz, x0 - nx, y0, z0 - nz, x1 + nx, y1, z1 + nz, x1 - nx, y1, z1 - nz], i * 12);
-    T.mesh.geometry.attributes.position.needsUpdate = true;
+  // guarda o trecho (x0,z0)→(x1,z1) de um robô de escala sc que já tinha andado odo metros
+  marcarTrilha(x0, z0, x1, z1, sc = 1, odo = 0) {
+    const T = this.trilhas, i = T.prox;
+    T.prox = (T.prox + 1) % T.SEG; T.ns = Math.min(T.SEG, T.ns + 1);
+    T.segs.set([x0, z0, x1, z1, odo, sc], i * 6);
+    if (!T.refazer) T.fila.push(i);
+  }
+  // caminhos recentes vindos do servidor: [Int32 id, Uint16 n, n × (Int16 x·4, Int16 z·4)]
+  carregarRastros(b64) {
+    const bin = atob(b64), b = new DataView(Uint8Array.from(bin, (c) => c.charCodeAt(0)).buffer);
+    for (let o = 0; o + 6 <= b.byteLength;) {
+      const id = b.getInt32(o, true), n = b.getUint16(o + 4, true); o += 6;
+      const sc = this.robos.get(id)?.m?.escala || 1;
+      let px = null, pz = null, odo = 0;
+      for (let k = 0; k < n && o + 4 <= b.byteLength; k++, o += 4) {
+        const x = b.getInt16(o, true) / 4, z = b.getInt16(o + 2, true) / 4;
+        if (px != null) { const l = Math.hypot(x - px, z - pz); if (l < 6) this.marcarTrilha(px, pz, x, z, sc, odo); odo += l; }
+        px = x; pz = z;
+      }
+    }
+  }
+  atualizarTrilhas(foco) {
+    const T = this.trilhas, tam = T.N * T.TX;
+    const ci = Math.round(foco.x / (tam / 8)), cj = Math.round(foco.z / (tam / 8));
+    if (T.ci == null || Math.abs(ci - T.ci) > 1 || Math.abs(cj - T.cj) > 1) {   // a janela anda de 1/8 em 1/8 e repinta tudo
+      T.ci = ci; T.cj = cj; T.uO.set(ci * tam / 8 - tam / 2, cj * tam / 8 - tam / 2);
+      T.refazer = true; T.fila.length = 0;
+    }
+    if (!T.refazer && !T.fila.length) return;
+    const R = this.renderer, cor = R.getClearColor(new THREE.Color()), alfa = R.getClearAlpha(), autoClear = R.autoClear;
+    R.setRenderTarget(T.rt); R.autoClear = false;
+    if (T.refazer) {
+      R.setClearColor(0x000000, 0); R.clear(true, false, false);
+      T.fila.length = 0;
+      for (let k = 0; k < T.ns; k++) T.fila.push(k);
+      T.refazer = false;
+    }
+    const x0 = T.uO.x - 3, z0 = T.uO.y - 3, x1 = T.uO.x + tam + 3, z1 = T.uO.y + tam + 3;
+    const P = T.geo.attributes.position, A_ = T.geo.attributes.aT, p = P.array, a = A_.array, s = T.segs;
+    let n = 0;
+    const desenhar = () => { if (!n) return; T.geo.setDrawRange(0, n * 6); P.needsUpdate = A_.needsUpdate = true; P.clearUpdateRanges(); A_.clearUpdateRanges(); P.addUpdateRange(0, n * 12); A_.addUpdateRange(0, n * 16); R.render(T.cena, T.cam); n = 0; };
+    for (const k of T.fila) {
+      const o = k * 6, ax = s[o], az = s[o + 1], bx = s[o + 2], bz = s[o + 3], odo = s[o + 4], sc = s[o + 5];
+      if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(az, bz) < z0 || Math.min(az, bz) > z1) continue;
+      const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1e-3, ux = dx / l, uz = dz / l;
+      const H = 1.3 * sc, ext = 0.12, nx = -uz * H, nz = ux * H;
+      const sx = ax - ux * ext, sz = az - uz * ext, ex = bx + ux * ext, ez = bz + uz * ext;
+      p.set([sx + nx, 0, sz + nz, sx - nx, 0, sz - nz, ex + nx, 0, ez + nz, ex - nx, 0, ez - nz], n * 12);
+      const bit = 0.98 * sc, rl = 0.3 * sc, o0 = odo - ext, o1 = odo + l + ext;
+      a.set([H, o0, bit, rl, -H, o0, bit, rl, H, o1, bit, rl, -H, o1, bit, rl], n * 16);
+      if (++n >= T.MAXB) desenhar();
+    }
+    desenhar();
+    T.fila.length = 0;
+    R.setRenderTarget(null); R.autoClear = autoClear; R.setClearColor(cor, alfa);
   }
 
   // ---------------- construções ----------------
@@ -759,8 +899,9 @@ export class Cena {
       if (!m.voa) {
         r.rodaGiro += mov / 0.34 / sc;
         for (const w of m.rodas) w.rotation.x = r.rodaGiro;
-        if (Math.hypot(r.x - r.ultX, r.z - r.ultZ) > 0.7) {
-          if (Math.hypot(r.x - r.ultX, r.z - r.ultZ) < 6) this.marcarTrilha(r.ultX, r.ultZ, r.x, r.z, 2.2 * sc);
+        const andou = Math.hypot(r.x - r.ultX, r.z - r.ultZ);
+        if (andou > 0.5) {
+          if (andou < 6) { this.marcarTrilha(r.ultX, r.ultZ, r.x, r.z, sc, r.odo || 0); r.odo = (r.odo || 0) + andou; }
           r.ultX = r.x; r.ultZ = r.z;
         }
         if (mov > 0.004 && Math.random() < 0.25) {
@@ -1245,9 +1386,13 @@ export class Cena {
     const foco = this.atualizarCamera(dt);
     this.atualizarTerreno(foco);
     this.atualizarEstradas(foco);
+    this.atualizarTrilhas(foco);
+    this.atualizarCascalho(foco);
     // pedras a esconder/mostrar (construção nova, estrada nova): poucos pedaços por quadro
     let nP = 0;
+    const tinhaSujas = this.pedrasSujas.size;
     for (const k of this.pedrasSujas) { this.pedrasSujas.delete(k); const c = this.chunks.get(k); if (c && c.lod === 0) { this.colocarPedras(c); if (++nP >= 2) break; } }
+    if (tinhaSujas && !this.pedrasSujas.size && this.cascalho) this.cascalho.sujo = true;
     // chuva de meteoros: estrelas cadentes
     if (this.chuvaAte > this.tm && Math.random() < dt * 5) this.estrelaCadente();
     // impulso do Sinal da Terra: faíscas azuis nos robôs
