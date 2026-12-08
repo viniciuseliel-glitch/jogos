@@ -40,11 +40,11 @@ float relevoFino(vec2 p){ return craterinhas(p, 15.0, .5)*0.3 + craterinhas(p+ve
 `;
 
 export class Cena {
-  constructor(canvas, semente, { qualidade = 'media', aoTocarRobo } = {}) {
+  constructor(canvas, semente, { qualidade = 'media', aoTocarRobo, aoTocarEst, aoTocarVazio } = {}) {
     this.canvas = canvas;
     this.mundo = criarMundo(semente);
     this.qualidade = qualidade;
-    this.aoTocarRobo = aoTocarRobo;
+    this.aoTocarRobo = aoTocarRobo; this.aoTocarEst = aoTocarEst; this.aoTocarVazio = aoTocarVazio;
     this.tm = 0;
     this.robos = new Map();
     this.est = new Map();
@@ -815,6 +815,7 @@ export class Cena {
     const yawSol = Math.atan2(sd[0], sd[2]), elevSol = Math.max(0.1, S.elev);
     const yawT = Math.atan2(td[0], td[2]), elevT = Math.asin(td[1]);
     const cargaE = info.energiaCap ? info.energia / info.energiaCap : 0.5;
+    this.atualizarMarca(t);
     for (const o of this.est.values()) {
       if (!o.modelo) continue;
       const e = o.dados, a = o.modelo.anim;
@@ -915,17 +916,61 @@ export class Cena {
     else if (this.modo === 'robo') this.camera.fov = Math.max(25, Math.min(80, this.camera.fov * f));
     else this.cam.dist = Math.max(3, Math.min(90, this.cam.dist * f));
   }
-  // toque rápido: escolhe o robô mais perto do ponto tocado
+  // toque rápido: escolhe o robô mais perto do ponto tocado; no mapa também as construções
   tocar(x, y) {
-    let melhor = null, bd = 40;
+    let melhor = null, bd = 1;
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    const mapa = this.modo === 'mapa';
+    const RAIO_R = mapa ? 26 : 40;
     for (const r of this.robos.values()) {
-      const p = new V3(r.x, r.y + 1, r.z).project(this.camera);
-      if (p.z > 1) continue;
-      const d = Math.hypot((p.x + 1) / 2 * w - x, (1 - p.y) / 2 * h - y);
-      if (d < bd) { bd = d; melhor = r; }
+      for (const alt of mapa ? [1, 2.7 * (r.m.escala || 1)] : [1]) {
+        const p = new V3(r.x, r.y + alt, r.z).project(this.camera);
+        if (p.z > 1) continue;
+        const d = Math.hypot((p.x + 1) / 2 * w - x, (1 - p.y) / 2 * h - y) / RAIO_R;
+        if (d < bd) { bd = d; melhor = { robo: r.id }; }
+      }
     }
-    if (melhor) this.aoTocarRobo?.(melhor.id);
+    if (mapa) {
+      // tamanho da construção na tela: raio no chão convertido em pixels pela distância da câmera
+      const k = h / (2 * Math.tan(this.camera.fov * Math.PI / 360));
+      for (const o of this.est.values()) {
+        if (!o.raiz) continue;
+        const e = o.dados, rr = ESTRUTURAS[e.tipo]?.r || 4;
+        const c = tmpV.set(e.x, o.y + 1, e.z), dist = this.camera.position.distanceTo(c);
+        const p = c.clone().project(this.camera); if (p.z > 1) continue;
+        const lim = Math.max(22, rr * k / dist + 10);
+        const d = Math.hypot((p.x + 1) / 2 * w - x, (1 - p.y) / 2 * h - y) / lim * 1.15;
+        if (d < bd) { bd = d; melhor = { est: e.id }; }
+      }
+    }
+    if (melhor?.robo != null) this.aoTocarRobo?.(melhor.robo);
+    else if (melhor?.est != null) this.aoTocarEst?.(melhor.est);
+    else this.aoTocarVazio?.();
+  }
+
+  // anel dourado em volta da construção escolhida no mapa
+  marcarEstrutura(id) {
+    if (!this.marca) {
+      const m = new THREE.Mesh(new THREE.RingGeometry(1, 1.16, 72), new THREE.MeshBasicMaterial({ color: 0xffcf6b, transparent: true, opacity: 0.9, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
+      m.rotation.x = -Math.PI / 2; m.renderOrder = 10; m.visible = false;
+      this.scene.add(m); this.marca = m;
+    }
+    this.marcaId = id;
+    this.marca.visible = id != null && this.est.has(id);
+  }
+  atualizarMarca(t) {
+    const m = this.marca; if (!m || !m.visible) return;
+    const o = this.est.get(this.marcaId); if (!o) { m.visible = false; return; }
+    const rr = ESTRUTURAS[o.dados.tipo]?.r || 4;
+    const esc = rr * 1.25 + (this.modo === 'mapa' ? this.cam.mapaDist * 0.012 : 0.6);
+    m.position.set(o.dados.x, o.y + 0.4, o.dados.z);
+    m.scale.setScalar(esc * (1 + Math.sin(t * 4) * 0.04));
+    m.material.opacity = 0.7 + Math.sin(t * 4) * 0.25;
+  }
+  // centraliza o mapa numa construção (sem seguir o robô)
+  focarEstrutura(id) {
+    const o = this.est.get(id); if (!o) return;
+    this.cam.mapa.set(o.dados.x, 0, o.dados.z); this.cam.mapaSolto = true;
   }
 
   setModo(m) {

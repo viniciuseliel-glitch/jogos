@@ -1,7 +1,7 @@
 // Lua ao Vivo — conexão com o servidor, interface e "diretor" de câmera.
-import { Cena } from './cena.js?v=4';
+import { Cena } from './cena.js?v=5';
 import { sol, proximaVirada, DEPOSITOS } from './mundo.js?v=4';
-import { ROBOS, ESTRUTURAS, MINERAIS, PESQUISAS, RECURSOS, A, ACOES } from './dados.js?v=4';
+import { ROBOS, ESTRUTURAS, ENERGIA, MINERAIS, PESQUISAS, RECURSOS, A, ACOES } from './dados.js?v=4';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -32,7 +32,7 @@ function qualidade() {
 let cena = null;
 function criarCena(semente) {
   if (cena) return;
-  cena = new Cena($('#tela3d'), semente, { qualidade: qualidade(), aoTocarRobo: (id) => { escolher(id, true); } });
+  cena = new Cena($('#tela3d'), semente, { qualidade: qualidade(), aoTocarRobo: (id) => { fecharFicha(); escolher(id, true); }, aoTocarEst: (id) => abrirFicha(id), aoTocarVazio: () => fecharFicha() });
   cena.primeiroQuadro = true;
   cena.setModo(E.modo);
   requestAnimationFrame(laco);
@@ -313,6 +313,145 @@ function renderDiario() {
   }).join('');
 }
 
+// ---------------- ficha da construção (toque no mapa) ----------------
+const PASSIVA = new Set(['modulo', 'silo', 'bateria', 'doca', 'posto', 'habitat']);
+const VAGAS_RECARGA = { modulo: 1, doca: 2, posto: 1 };
+const PROCESSO = { fundicao: ['ilmenita', 'metal', 0.3], refinaria: ['anortosito', 'silicio', 0.3], vidraria: ['regolito', 'vidro', 1], eletrolise: ['agua', 'combustivel', 0.5] };
+const nf = (v, c = 0) => (+v || 0).toFixed(c).replace('.', ',');
+const pctTxt = (f) => Math.round(Math.max(0, Math.min(1, f)) * 100) + '<em>%</em>';
+let fichaId = null, fichaHtml = '';
+function abrirFicha(id) {
+  if (!E.est.has(id)) return;
+  fichaId = id; fichaHtml = '';
+  cena?.marcarEstrutura(id);
+  if (E.modo === 'mapa') cena?.focarEstrutura(id);
+  E.autoPausa = performance.now();
+  document.body.classList.add('com-ficha');
+  $('#ficha-est').classList.add('on'); $('#ficha-est').setAttribute('aria-hidden', 'false');
+  renderFicha();
+}
+function fecharFicha() {
+  if (fichaId == null) return;
+  fichaId = null; cena?.marcarEstrutura(null);
+  document.body.classList.remove('com-ficha');
+  $('#ficha-est').classList.remove('on'); $('#ficha-est').setAttribute('aria-hidden', 'true');
+}
+// gelo da cratera onde o extrator está
+function geloDoExtrator(e) {
+  let melhor = null, bd = Infinity;
+  for (const d of cena.mundo.depositosPerto(e.x, e.z, 45)) { if (d.tipo !== 'gelo') continue; const k = Math.hypot(d.x - e.x, d.z - e.z); if (k < bd) { bd = k; melhor = d; } }
+  if (!melhor) return null;
+  const st = cena.deps.get(melhor.id);
+  return Math.max(0, st ? st.rest : melhor.qtd) / melhor.qtd;
+}
+// por que a construção está parada (o que dá para saber daqui)
+function motivoParada(e, R, S) {
+  const est = R.estoque || {}, semEnergia = (R.energia || 0) < 3;
+  const pr = PROCESSO[e.tipo];
+  if (pr) {
+    if ((est[pr[0]] || 0) < pr[2]) return `Falta ${RECURSOS[pr[0]].nome.toLowerCase()} no armazém: esperando os robôs trazerem mais.`;
+    if (semEnergia) return 'Sem energia: a rede da colônia está vazia.';
+    return `${RECURSOS[pr[1]].nome} suficiente no armazém por enquanto. Volta a funcionar quando a colônia precisar.`;
+  }
+  switch (e.tipo) {
+    case 'painel': return S.luz <= 0.05 ? 'Noite lunar: o painel espera o Sol voltar.' : '';
+    case 'reator': return 'Sem KREEP para o reator: os mineradores precisam trazer mais.';
+    case 'extrator': return (geloDoExtrator(e) ?? 1) <= 0 ? 'O gelo desta cratera acabou.' : semEnergia ? 'Sem energia: a rede da colônia está vazia.' : 'Tanque de água cheio por enquanto.';
+    case 'estufa': return (est.agua || 0) <= 0.2 ? 'Sem água para as plantas: esperando o extrator de gelo.' : 'Sem energia: a rede da colônia está vazia.';
+    case 'fabrica': return E.robos.size >= (R.maxRobos || 99) ? `Todas as vagas ocupadas (${E.robos.size} de ${R.maxRobos} robôs). Mais docas e postos abrem vagas.` : semEnergia ? 'Sem energia: a rede da colônia está vazia.' : 'Juntando metal e silício para o próximo robô.';
+    case 'plataforma': return R.pedido && R.pedido > tmAgora() ? '' : 'Esperando 60 de combustível e 40 de hélio-3 para o próximo foguete.';
+  }
+  return semEnergia ? 'Sem energia: a rede da colônia está vazia.' : '';
+}
+function renderFicha() {
+  if (fichaId == null || !cena) return;
+  const e = E.est.get(fichaId); if (!e) return fecharFicha();
+  const R = E.resumo || {}, est = R.estoque || {}, T = ESTRUTURAS[e.tipo] || { nome: e.tipo, desc: '', custo: {} }, EN = ENERGIA[e.tipo] || {};
+  const t = tmAgora(), S = sol(t);
+  const cx = []; // caixinhas: [rótulo, valor, barra (0..1), classe da barra]
+  let estado, cls, nota = '';
+  if (!e.pronta) {
+    estado = e.prog > 0 ? 'Em obra' : 'Esperando material'; cls = 'obra';
+    cx.push(['Construção', pctTxt(e.prog), e.prog, '']);
+    cx.push(['Materiais necessários', Object.entries(T.custo).map(([k, v]) => `<span class="fe-mat">${RECURSOS[k]?.ic || '•'} ${v}</span>`).join('') || '—']);
+    nota = e.prog > 0 ? 'Os robôs construtores imprimem a estrutura com regolito, camada por camada.' : 'Os robôs estão levando os materiais do armazém até a obra.';
+  } else {
+    const passiva = PASSIVA.has(e.tipo);
+    if (e.hp < 0.4) { estado = 'Avariada'; cls = 'ruim'; nota = 'Danificada demais para funcionar. Um robô vem soldar as placas.'; }
+    else if (passiva || e.ativo) { estado = passiva ? 'Operando' : 'Funcionando'; cls = 'ok'; }
+    else { estado = 'Parada'; cls = 'parada'; nota = motivoParada(e, R, S); }
+    if (e.hp >= 0.4 && e.hp < 0.999 && !nota) nota = 'Desgaste nas placas: está na fila de conserto.';
+    cx.push(['Integridade', pctTxt(e.hp), e.hp, e.hp < 0.4 ? 'ruim' : e.hp < 0.8 ? 'ouro' : 'verde']);
+    const ef = e.hp < 0.4 ? 0.3 : 1;
+    if (EN.prod) {
+      const g = e.tipo === 'reator' ? (e.ativo ? EN.prod * ef : 0) : EN.prod * S.luz * ef * (e.tipo === 'painel' ? 1 + (R.pesquisa?.niveis?.celulas || 0) * 0.12 : 1);
+      cx.push(['Gerando agora', `${nf(g, 1)}<em> kW</em>`]);
+    }
+    if (EN.gasto && !passiva) cx.push(['Consumo', e.ativo ? `${nf(EN.gasto, 1)}<em> kW</em>` : '0<em> kW</em>']);
+    const pr = PROCESSO[e.tipo];
+    switch (e.tipo) {
+      case 'fabrica':
+        if (e.d?.robo) { cx.push(['Montando', `${ICONE[e.d.robo]} ${esc(ROBOS[e.d.robo].nome)}`, null, '', 'txt']); cx.push(['Progresso', pctTxt(e.d.rp || 0), e.d.rp || 0, 'ouro']); if (!e.ativo && !nota) nota = 'Pausada: sem energia na rede.'; }
+        cx.push(['Robôs fabricados', `${R.stats?.robosFeitos ?? 0}`]);
+        cx.push(['Vagas', `${E.robos.size}<em> / ${R.maxRobos ?? '—'}</em>`]);
+        break;
+      case 'laboratorio':
+        if (e.d?.analise && R.analise) cx.push(['Analisando amostra', pctTxt(R.analise.prog), R.analise.prog, '']);
+        cx.push(['Amostras na fila', `${R.amostras?.length || 0}`]);
+        cx.push(['Materiais descobertos', `${R.minerais?.length || 0}<em> de ${Object.keys(MINERAIS).length}</em>`]);
+        break;
+      case 'estufa': cx.push(['Plantas', pctTxt(e.d?.cresc || 0), e.d?.cresc || 0, 'verde']); cx.push(['Água no armazém', `${Math.floor(est.agua || 0)}`]); break;
+      case 'extrator': { const g = geloDoExtrator(e); if (g != null) cx.push(['Gelo na cratera', pctTxt(g), g, '']); cx.push(['Água no armazém', `${Math.floor(est.agua || 0)}`]); break; }
+      case 'reator': cx.push(['KREEP no armazém', nf(est.kreep || 0, 1)]); break;
+      case 'bateria': case 'modulo': case 'posto':
+        if (EN.cap) cx.push(['Guarda até', `${EN.cap}<em> kWh</em>`]);
+        cx.push(['Carga da colônia', pctTxt(R.energiaCap ? R.energia / R.energiaCap : 0), R.energiaCap ? R.energia / R.energiaCap : 0, 'ouro']);
+        break;
+      case 'silo': cx.push(['Metal guardado', `${Math.floor(est.metal || 0)}`]); cx.push(['Regolito guardado', `${Math.floor(est.regolito || 0)}`]); cx.push(['Silício guardado', `${Math.floor(est.silicio || 0)}`]); cx.push(['Água guardada', `${Math.floor(est.agua || 0)}`]); break;
+      case 'antena': case 'telescopio':
+        cx.push(['Ajuda na pesquisa', e.tipo === 'antena' ? '+30<em>%</em>' : '+0,03<em> pt/s</em>']);
+        if (R.pesquisa?.atual) cx.push([esc(R.pesquisa.nome), pctTxt(R.pesquisa.pontos / R.pesquisa.custo), R.pesquisa.pontos / R.pesquisa.custo, 'ouro']);
+        break;
+      case 'plataforma':
+        cx.push(['Foguetes lançados', `${R.stats?.foguetes || 0}`]);
+        if (e.d?.voo) { nota = '🚀 Foguete em voo para a Terra, levando hélio-3!'; }
+        else if (R.pedido && R.pedido > t) cx.push(['Suprimentos da Terra em', `${minutos(R.pedido - t)}`, null, '', 'txt']);
+        else { cx.push(['Combustível', `${Math.floor(est.combustivel || 0)}<em> / 60</em>`, Math.min(1, (est.combustivel || 0) / 60), '']); cx.push(['Hélio-3', `${Math.floor(est.he3 || 0)}<em> / 40</em>`, Math.min(1, (est.he3 || 0) / 40), '']); }
+        break;
+      case 'habitat': if (!nota) nota = 'Casa enterrada em regolito, pronta para os primeiros humanos.'; break;
+      case 'painel': if (!nota && S.luz > 0.05) nota = 'Girando para acompanhar o Sol.'; break;
+    }
+    if (pr) { cx.push([`${RECURSOS[pr[0]].nome} (entra)`, `${Math.floor(est[pr[0]] || 0)}`]); cx.push([`${RECURSOS[pr[1]].nome} (sai)`, `${Math.floor(est[pr[1]] || 0)}`]); }
+  }
+  // robôs trabalhando em volta
+  const perto = [];
+  const rr = (T.r || 4) + 9;
+  for (const v of cena.robos.values()) { const r = E.robos.get(v.id); if (r && Math.hypot(v.x - e.x, v.z - e.z) < rr) perto.push([v, r]); }
+  if (VAGAS_RECARGA[e.tipo] && e.pronta) {
+    const carregando = perto.filter(([v]) => ACOES[v.acao ?? 0] === 'recarregar').length;
+    cx.push(['Recarregando', `${carregando}<em> / ${VAGAS_RECARGA[e.tipo]} vagas</em>`]);
+  }
+  const base = [...E.est.values()].find((x) => x.tipo === 'modulo');
+  const dist = base ? Math.hypot(e.x - base.x, e.z - base.z) : 0;
+  const onde = e.tipo === 'modulo' ? 'centro da base' : dist < 1000 ? `${Math.round(dist)} m da base` : `${nf(dist / 1000, 1)} km da base`;
+  const html = `
+    <div class="fe-topo">
+      <span class="fe-ic">${ICONE_EST[e.tipo] || '🏗️'}</span>
+      <div class="fe-nome"><b>${esc(T.nome)}</b><div class="fe-linha"><span class="fe-estado ${cls}"><i></i>${estado}</span><small>${onde}</small></div></div>
+      <button type="button" class="fe-fechar" data-acao="fechar" aria-label="Fechar a ficha" title="Fechar">✕</button>
+    </div>
+    <p class="fe-desc">${esc(T.desc)}</p>
+    <div class="fe-grade">${cx.map(([r, v, b, bc, bcls]) => `<div class="cx"><small>${r}</small><b class="${bcls || ''}">${v}</b>${b != null ? `<div class="barra ${bc || ''}"><i style="width:${Math.round(Math.max(0, Math.min(1, b)) * 100)}%"></i></div>` : ''}</div>`).join('')}</div>
+    ${nota ? `<p class="fe-nota">${esc(nota)}</p>` : ''}
+    ${perto.length ? `<div class="fe-robos"><small>Robôs aqui</small>${perto.slice(0, 6).map(([v, r]) => `<button type="button" data-robo="${r.id}" style="--cor:${COR[r.tipo]}"><span>${ICONE[r.tipo]}</span>${esc(r.nome)}<i>${ICONE_ACAO[ACOES[v.acao ?? 0]] || ''}</i></button>`).join('')}</div>` : ''}`;
+  if (html !== fichaHtml) { fichaHtml = html; $('#ficha-est').innerHTML = html; }
+}
+$('#ficha-est').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.acao === 'fechar') return fecharFicha();
+  if (b.dataset.robo) { const id = +b.dataset.robo; fecharFicha(); escolher(id, true); }
+});
+
 // ---------------- avisos ----------------
 function aviso(ic, html, cls = '', ms = 5000) {
   const box = $('#avisos');
@@ -367,13 +506,24 @@ function atualizarRotulos(foco) {
       el.style.transform = `translate(${p[0]}px, ${p[1]}px) translate(-50%, -100%)`;
     }
   }
+  if (fichaId != null && E.modo !== 'robo') {
+    const e = E.est.get(fichaId);
+    const p = e && e.pronta && cena.naTela(e.x, cena.mundo.alt(e.x, e.z) + (ESTRUTURAS[e.tipo]?.r || 4) + 2, e.z);
+    if (p) {
+      const el = rotulo('sel', 'sel');
+      const html = `${ICONE_EST[e.tipo] || '🏗️'} ${esc(ESTRUTURAS[e.tipo].nome)}`;
+      if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+      el.style.transform = `translate(${p[0]}px, ${p[1]}px) translate(-50%, -100%)`;
+    }
+  }
   for (const [k, el] of rotulos) if (!el.dataset.uso) { el.remove(); rotulos.delete(k); }
 }
 
 // ---------------- diretor automático ----------------
 const INTERESSE = { construir: 6, amostra: 7, minerar: 5, reparar: 5, escanear: 3, descarregar: 3, pegar: 3, voar: 4, andar: 2, recarregar: 0, parado: 0, hibernar: -2 };
 function diretor() {
-  if (!E.auto || !cena) return;
+  if (!E.auto || !cena || fichaId != null) return;
+  if (E.modo === 'mapa' && cena.cam.mapaSolto) return; // a pessoa está explorando o mapa
   const agora = performance.now();
   if (E.autoPausa && agora - E.autoPausa < 60000) return;
   const atual = cena.robos.get(E.seguido);
@@ -399,6 +549,11 @@ function diretor() {
 
 // ---------------- controles ----------------
 function setModo(m, peloUsuario = true) {
+  if (m !== 'mapa') fecharFicha();
+  else if (peloUsuario && E.modo !== 'mapa') {
+    const n = Number(ler('lua_dica_mapa')) || 0;
+    if (n < 3) { guardar('lua_dica_mapa', n + 1); setTimeout(() => aviso('👆', 'Toque numa construção do mapa para ver o status dela.', 'fixo', 4500), 400); }
+  }
   E.modo = m;
   if (peloUsuario) E.ultimoModo = performance.now() + 40000;
   document.body.classList.toggle('modo-robo', m === 'robo');
@@ -449,6 +604,7 @@ document.querySelectorAll('.abas button').forEach((b) => b.onclick = () => {
   renderGaveta();
 });
 $('#btn-esp').onclick = () => aviso('👁', E.esp.length > 1 ? `Assistindo agora: ${E.esp.map((p) => `${esc(p.avatar)} ${esc(p.nome)}`).join(', ')}` : 'Só você assistindo agora. Chame alguém! 🌕', '', 5000);
+if (params.get('srv')) window.__luaTeste = { E, abrirFicha, fecharFicha, cena: () => cena }; // só no servidor de teste
 if (params.get('srv')) $('#lnk-menu').href = '../?srv=' + encodeURIComponent(SERVIDOR);
 $('#btn-auto').setAttribute('aria-pressed', E.auto); camNav.classList.toggle('auto', E.auto);
 
@@ -461,7 +617,7 @@ function laco() {
   const foco = cena.quadro(E.resumo);
   atualizarRotulos(foco);
   const agora = performance.now();
-  if (agora - ultHud > 250) { ultHud = agora; hudRobo(); hudFaixa(); diretor(); }
+  if (agora - ultHud > 250) { ultHud = agora; hudRobo(); hudFaixa(); diretor(); renderFicha(); }
 }
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !E.conectado) { tentativas = 0; abrindo = false; conectar(); } });
