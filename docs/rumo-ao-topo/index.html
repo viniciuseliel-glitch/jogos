@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#120a2b">
+<meta name="description" content="Quiz ao vivo: todo mundo responde a mesma pergunta ao mesmo tempo e sobe a escada até 1 milhão de pontos.">
+<title>Rumo ao Topo ao Vivo</title>
+<link rel="icon" href="icones/icone-96.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icones/icone-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jogos ao Vivo">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div class="fundo" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+  <div id="letras-fundo"></div>
+</div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="camada-reacoes" aria-hidden="true"></div>
+<div id="flash" aria-hidden="true"></div>
+
+<!-- ENTRADA -->
+<section id="tela-entrada" class="tela ativa">
+  <div class="cartao-entrada">
+    <a class="voltar-menu" id="lnk-menu" href="../">‹ Todos os jogos</a>
+    <h1 class="logo" aria-label="Rumo ao Topo">
+      <span class="logo-linha" data-palavra="RUMO AO"></span>
+      <span class="logo-linha l2" data-palavra="TOPO"></span>
+    </h1>
+    <p class="subtitulo">Todo mundo responde <b>a mesma pergunta</b> ao mesmo tempo. Acertou, sobe um degrau. São 15 até <b>1 milhão de pontos</b>. Errou, cai! Quem chega mais alto?</p>
+
+    <form id="form-entrar" autocomplete="off">
+      <label class="campo">
+        <span>Seu apelido</span>
+        <input id="in-nome" maxlength="16" placeholder="Como te chamam?" required>
+      </label>
+      <div class="campo">
+        <span>Escolha seu bichinho</span>
+        <div id="avatares" class="avatares" role="radiogroup" aria-label="Avatar"></div>
+      </div>
+      <button id="btn-entrar" class="btn-principal" type="submit"><span>Jogar agora</span><b>▶</b></button>
+    </form>
+    <div id="status-con" class="status-con" role="status"></div>
+    <button type="button" id="btn-instalar" class="btn-instalar" hidden><span class="ic">📲</span><span><b>Instalar o app</b><small>Abra pela tela inicial, em tela cheia</small></span></button>
+
+    <ul class="como-jogar">
+      <li><b>🪜</b><span>Errou, você cai para o último degrau seguro 🛡: o 5º vale 10 mil e o 10º vale 100 mil</span></li>
+      <li><b>🛑</b><span>Na dúvida, pare e leve o que já ganhou. Ajudas: cortar 2, perguntar à plateia e trocar a pergunta</span></li>
+      <li><b>👀</b><span>Caiu ou chegou no meio? Vira plateia: seus palpites ajudam quem ainda está subindo</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- JOGO -->
+<section id="tela-jogo" class="tela">
+  <header class="topo">
+    <div class="marca"><a class="btn-icone btn-menu" id="btn-menu" href="../" title="Menu de jogos" aria-label="Voltar ao menu de jogos">🏠</a><button type="button" class="marca-q" id="btn-sair" title="Trocar nome ou bichinho" aria-label="Trocar nome ou bichinho">🪜</button><span class="marca-txt">Rumo ao Topo</span></div>
+    <div class="info-sala">
+      <span class="pill"><i>💰</i><span id="lbl-premio">0</span></span>
+      <span class="pill online"><i class="ponto-on"></i><span id="lbl-online">1</span><span class="so-desk">&nbsp;online</span></span>
+    </div>
+    <div class="acoes">
+      <button class="btn-icone" id="btn-instalar-topo" title="Instalar o app" aria-label="Instalar o app" hidden>📲</button>
+      <button class="btn-icone" id="btn-convidar" title="Convidar amigos" aria-label="Convidar amigos">🔗</button>
+      <button class="btn-icone" id="btn-som" title="Efeitos sonoros" aria-label="Efeitos sonoros">🔊</button>
+      <button class="btn-icone" id="btn-voz" title="Voz: lê as perguntas" aria-label="Voz">🗣️</button>
+      <button class="btn-icone" id="btn-musica" title="Música" aria-label="Música">🎵</button>
+      <button class="btn-icone" id="btn-tela" title="Tela cheia" aria-label="Tela cheia">⛶</button>
+    </div>
+  </header>
+
+  <main class="area">
+    <section class="palco" id="palco">
+      <div class="barra-rodada">
+        <span class="relogio" id="relogio" title="Tempo para responder"><i>⏱</i><b id="tempo">--</b></span>
+        <span class="valendo" id="valendo"><small>valendo</small><span id="lbl-valendo">—</span></span>
+        <button type="button" class="btn-pistas" id="btn-pistas"><i>🪜</i>Escada</button>
+      </div>
+      <span class="barra-tempo"><i id="barra-tempo"></i></span>
+
+      <div class="cartao-q" id="cartao-q">
+        <div class="rot"><span id="lbl-num">Aguarde</span><span class="seg" id="lbl-seguro"></span><span class="prop" id="lbl-propria" hidden>🔄 sua pergunta</span></div>
+        <h2 id="txt-pergunta">A próxima partida já vai começar…</h2>
+      </div>
+      <div class="opcoes" id="opcoes"></div>
+      <p class="situacao" id="situacao" role="status"></p>
+      <div class="espacador"></div>
+      <div class="ajudas" id="ajudas">
+        <button type="button" class="ajuda" data-a="corta"><i>✂️</i>Cortar 2</button>
+        <button type="button" class="ajuda" data-a="plateia"><i>👥</i>Plateia</button>
+        <button type="button" class="ajuda" data-a="troca"><i>🔄</i>Trocar</button>
+        <button type="button" class="ajuda parar" data-a="parar"><i>🛑</i>Parar<small id="lbl-parar"></small></button>
+      </div>
+      <div class="reacoes" id="reacoes"></div>
+    </section>
+
+    <aside class="lateral" id="lateral">
+      <div class="folha-topo"><span class="alca"></span><button type="button" class="btn-icone" id="btn-fechar-folha" aria-label="Fechar">✕</button></div>
+      <div class="painel painel-escada">
+        <h2>🪜 Escada <small id="escada-info"></small></h2>
+        <ol class="escada" id="escada"></ol>
+      </div>
+      <div class="painel painel-ranking">
+        <h2>🎮 Jogadores <small id="jog-info"></small></h2>
+        <ol id="ranking" class="ranking"></ol>
+      </div>
+    </aside>
+  </main>
+  <div class="folha-fundo" id="folha-fundo"></div>
+</section>
+
+<!-- OVERLAYS -->
+<div id="ov-contagem" class="overlay contagem"><div class="num" id="contagem-num">3</div><p id="contagem-txt">Nova partida!</p></div>
+
+<div id="ov-acerto" class="overlay acerto" aria-hidden="true">
+  <div class="carimbo" id="acerto-carimbo">CERTA!</div>
+  <div class="pts-grande" id="acerto-pts"></div>
+  <div class="detalhe-pts" id="acerto-detalhe"></div>
+</div>
+
+<div id="ov-fim" class="overlay fim">
+  <div class="cartao-fim">
+    <p class="rotulo" id="fim-rotulo">Fim da partida</p>
+    <p class="resumo-fim" id="fim-resumo"></p>
+    <ul class="lista-acertos" id="fim-lista"></ul>
+    <p class="recorde-fim" id="fim-recorde"></p>
+    <div class="proxima"><span id="fim-prox">Nova partida em instantes…</span><span class="barra"><i id="fim-barra"></i></span></div>
+  </div>
+</div>
+
+<div id="ov-instalar" class="overlay instalar"><div class="cartao-instalar" role="dialog" aria-labelledby="inst-titulo">
+  <img src="../icones/icone-192.png" alt="" width="72" height="72">
+  <h2 id="inst-titulo">Instalar Jogos ao Vivo</h2>
+  <ol id="inst-passos"></ol>
+  <button type="button" class="btn-principal" id="btn-inst-ok"><span>Entendi</span></button>
+</div></div>
+<div id="ov-recon" class="overlay recon"><div class="cartao-recon"><div class="giro"></div><p id="recon-txt">Reconectando ao servidor…</p><button type="button" class="btn-principal" id="btn-voltar"><span>Voltar a jogar</span><b>▶</b></button></div></div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="config.js?v=1"></script>
+<script src="audio.js?v=1"></script>
+<script src="fx.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

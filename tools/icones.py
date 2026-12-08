@@ -1,4 +1,4 @@
-# Gera os ícones do menu (docs/icones) e das Palavras Cruzadas (docs/palavras-cruzadas/icones).
+# Gera os ícones do menu (docs/icones), das Palavras Cruzadas e do Rumo ao Topo.
 # Rodar: python tools/icones.py
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import os
@@ -60,4 +60,17 @@ for i, l in enumerate(horiz):
     cor, base = (RX, RX_B) if i == 1 else (BR, BR_B)
     peca(im, ox + i * (w + g), oy + 1 * (w + g), w, cor, base, l, f, (255, 255, 255) if i == 1 else (42, 20, 96))
 salvar(im, os.path.join(RAIZ, 'palavras-cruzadas', 'icones'))
+# rumo ao topo: escada de peças subindo até uma peça dourada com "?"
+im = fundo()
+w = S * .17; g = S * .02
+f = ImageFont.truetype(F, int(w * .62))
+ox = (S - (4 * w + 3 * g)) / 2; oy = (S - (4 * w + 3 * g)) / 2 + S * .02
+ROXO, ROXO_B = (139, 92, 255, 255), (80, 40, 190, 255)
+OURO, OURO_B = (255, 207, 74, 255), (176, 110, 0, 255)
+for col in range(4):
+    for lin in range(col + 1):
+        y = oy + (3 - lin) * (w + g)
+        topo = col == 3 and lin == 3
+        peca(im, ox + col * (w + g), y, w, OURO if topo else ROXO, OURO_B if topo else ROXO_B, '?' if topo else None, f, (74, 42, 0))
+salvar(im, os.path.join(RAIZ, 'rumo-ao-topo', 'icones'))
 print('ok')

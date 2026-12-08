@@ -1,0 +1,306 @@
+# Banco de perguntas do Rumo ao Topo.
+# Formato: dificuldade|pergunta|resposta certa|errada|errada|errada
+# Dificuldade: 1 = fácil (degraus 1-4), 2 = média (5-8), 3 = difícil (9-12), 4 = muito difícil (13-15)
+# As alternativas são embaralhadas pelo servidor.
+
+1|Qual é a capital do Brasil?|Brasília|Rio de Janeiro|São Paulo|Salvador
+1|Quantos dias tem uma semana?|7|5|6|8
+1|Qual é a cor que se forma ao misturar azul e amarelo?|Verde|Roxo|Laranja|Marrom
+1|Qual animal é conhecido como o "rei da selva"?|Leão|Tigre|Elefante|Girafa
+1|Quantas patas tem uma aranha?|8|6|10|4
+1|Qual é o maior planeta do Sistema Solar?|Júpiter|Saturno|Terra|Marte
+1|Em que estação do ano as folhas costumam cair das árvores?|Outono|Verão|Primavera|Inverno
+1|Qual é o feminino de "cavalo"?|Égua|Cavala|Vaca|Cabra
+1|Quantos minutos tem uma hora?|60|100|30|90
+1|Qual fruta é usada para fazer guacamole?|Abacate|Banana|Manga|Goiaba
+1|De que cor é a esmeralda?|Verde|Vermelha|Azul|Amarela
+1|Qual instrumento tem teclas pretas e brancas?|Piano|Violão|Bateria|Flauta
+1|Qual é o oposto de "alto"?|Baixo|Largo|Grande|Forte
+1|Quantos meses tem um ano?|12|10|11|13
+1|Qual animal produz o mel?|Abelha|Formiga|Borboleta|Vespa
+1|Em qual continente fica o Brasil?|América do Sul|Europa|África|América do Norte
+1|Qual é o resultado de 7 x 8?|56|54|64|48
+1|Qual é o nome do satélite natural da Terra?|Lua|Sol|Marte|Vênus
+1|Quem é o personagem de madeira cujo nariz cresce quando mente?|Pinóquio|Peter Pan|Aladdin|Gepeto
+1|Qual é o esporte mais popular do Brasil?|Futebol|Vôlei|Basquete|Tênis
+1|Quantas cores tem o arco-íris, na divisão tradicional?|7|5|6|9
+1|Qual destes animais é um mamífero?|Baleia|Tubarão|Sardinha|Polvo
+1|Qual órgão bombeia o sangue pelo corpo?|Coração|Pulmão|Fígado|Estômago
+1|Qual é a língua oficial do Brasil?|Português|Espanhol|Inglês|Tupi
+1|Quantos lados tem um triângulo?|3|4|5|6
+1|Qual destes é um meio de transporte aquático?|Barco|Trem|Ônibus|Avião
+1|O que a lagarta vira depois do casulo?|Borboleta|Abelha|Besouro|Mosquito
+1|Em que dia se comemora o Natal?|25 de dezembro|1º de janeiro|24 de junho|12 de outubro
+1|Qual é o plural de "pão"?|Pães|Pãos|Pões|Pãoes
+1|Qual gás nós respiramos para viver?|Oxigênio|Gás carbônico|Hélio|Nitrogênio
+1|Qual é a cor do céu num dia limpo?|Azul|Verde|Cinza|Roxo
+1|Qual destes é um legume?|Cenoura|Maçã|Uva|Morango
+1|Quanto é a metade de 100?|50|25|20|40
+1|Qual animal é famoso por andar bem devagar e viver nas árvores?|Bicho-preguiça|Macaco|Tucano|Onça
+1|Qual destas é uma festa típica brasileira de junho?|Festa Junina|Halloween|Carnaval|Oktoberfest
+1|Em que país fica a Torre Eiffel?|França|Itália|Inglaterra|Espanha
+1|Quantos jogadores um time de futebol tem em campo?|11|9|10|12
+1|Qual é o nome do bairro famoso pela praia no Rio de Janeiro com calçadão de ondas?|Copacabana|Pelourinho|Moema|Boa Viagem
+1|Qual é o maior oceano do mundo?|Pacífico|Atlântico|Índico|Ártico
+1|Qual destes animais bota ovos?|Galinha|Cachorro|Gato|Vaca
+1|Qual é o nome do personagem que é um rato famoso da Disney?|Mickey|Pluto|Pateta|Donald
+1|Qual é o principal ingrediente da pipoca?|Milho|Arroz|Trigo|Feijão
+1|Quanto é 15 + 27?|42|32|43|52
+1|Como se chama o filhote da vaca?|Bezerro|Potro|Leitão|Cabrito
+1|Qual mês vem depois de março?|Abril|Maio|Fevereiro|Junho
+1|Qual destes é um estado brasileiro?|Bahia|Lima|Montevidéu|Patagônia
+1|Qual destes objetos serve para medir comprimentos?|Régua|Tesoura|Borracha|Apontador
+1|Que objeto usamos para ver as horas no pulso?|Relógio|Pulseira|Bússola|Termômetro
+1|Qual destas frutas é amarela por fora quando madura?|Banana|Melancia|Uva roxa|Kiwi
+1|Quantas rodas tem uma bicicleta comum?|2|3|4|1
+1|Qual é a forma da Terra, de modo simplificado?|Esférica|Plana|Cúbica|Triangular
+1|Qual é o nome do líquido que sai do céu quando chove?|Água|Leite|Óleo|Suco
+1|O que usamos para escrever num quadro-negro?|Giz|Caneta|Lápis de cor|Pincel atômico
+1|Qual destes é um animal de estimação comum?|Gato|Leão|Tubarão|Jacaré
+1|Qual destes é um docinho típico de festa de aniversário no Brasil?|Brigadeiro|Acarajé|Pão de queijo|Coxinha
+1|Qual o nome do símbolo matemático da adição?|Mais (+)|Menos (−)|Vezes (×)|Dividir (÷)
+1|Quantas horas tem um dia?|24|12|20|48
+1|Qual é o maior animal terrestre?|Elefante africano|Girafa|Rinoceronte|Hipopótamo
+1|Qual cor obtemos ao misturar vermelho e branco?|Rosa|Laranja|Roxo|Marrom
+1|Qual é o nome do país vizinho do Brasil famoso pelo tango?|Argentina|Chile|Peru|Bolívia
+1|Qual destes é usado para cortar papel?|Tesoura|Régua|Grampeador|Borracha
+1|Qual é o naipe de cartas representado por um coração?|Copas|Espadas|Paus|Ouros
+1|Qual é o nome do primeiro dia da semana útil?|Segunda-feira|Domingo|Sábado|Sexta-feira
+1|Qual é o número que vem antes do 1.000?|999|1.001|900|990
+1|O que é o Saci-Pererê?|Personagem do folclore brasileiro|Um rio da Amazônia|Uma dança gaúcha|Um prato baiano
+1|Qual é o país do samba e do Carnaval do Rio?|Brasil|Portugal|Cuba|México
+1|Qual animal é conhecido por ter uma tromba?|Elefante|Rinoceronte|Hipopótamo|Anta
+1|Quantos centavos tem um real?|100|10|50|1.000
+1|Qual é a cor do sinal de trânsito que manda parar?|Vermelho|Verde|Amarelo|Azul
+1|Qual destes é o nome de um dedo da mão?|Polegar|Joelho|Tornozelo|Cotovelo
+1|Qual é o líquido produzido pelas vacas e muito consumido no café da manhã?|Leite|Suco|Chá|Mel
+1|Qual destes animais vive no Polo Sul?|Pinguim|Urso-polar|Camelo|Canguru
+1|Quanto é 9 x 9?|81|72|99|90
+1|Qual é o nome da estrela mais próxima da Terra?|Sol|Sírius|Polar|Lua
+1|Qual é o feminino de "rei"?|Rainha|Reina|Reiza|Princesa
+1|Qual destas palavras é um verbo?|Correr|Bonito|Mesa|Rápido
+1|Que instrumento musical tem seis cordas e é muito usado no samba e na MPB?|Violão|Bateria|Trompete|Sanfona
+1|O que as plantas precisam receber do Sol para fazer fotossíntese?|Luz|Areia|Sal|Vento
+1|Qual é o nome da cidade conhecida como "Cidade Maravilhosa"?|Rio de Janeiro|São Paulo|Recife|Curitiba
+1|Qual é o animal símbolo da Austrália, que carrega o filhote numa bolsa?|Canguru|Coala|Ornitorrinco|Emu
+1|Quantos anos tem uma década?|10|100|5|20
+1|Qual é o meio de transporte que anda sobre trilhos?|Trem|Ônibus|Navio|Helicóptero
+1|Que fruta vermelha tem as sementes por fora?|Morango|Cereja|Tomate|Kiwi
+1|Qual é o nome do pássaro que é símbolo da paz?|Pomba|Papagaio|Corvo|Coruja
+1|Qual destes objetos serve para varrer?|Vassoura|Rodo de pia|Balde|Esponja
+1|Como se chama o ogro verde protagonista de um famoso filme de animação de 2001?|Shrek|Burro|Fiona|Gato de Botas
+1|Qual é a moeda oficial do Brasil?|Real|Peso|Dólar|Cruzeiro
+1|Em que parte do corpo ficam os cílios?|Olhos|Orelhas|Mãos|Pés
+
+2|Quem pintou a Mona Lisa?|Leonardo da Vinci|Michelangelo|Pablo Picasso|Vincent van Gogh
+2|Em que ano o Brasil foi descoberto pelos portugueses, segundo a história oficial?|1500|1492|1822|1530
+2|Quem proclamou a Independência do Brasil?|Dom Pedro I|Dom Pedro II|Tiradentes|Getúlio Vargas
+2|Qual é o maior país do mundo em área?|Rússia|Canadá|China|Estados Unidos
+2|Quantos estados tem o Brasil, sem contar o Distrito Federal?|26|27|25|24
+2|Qual é o símbolo químico da água?|H₂O|CO₂|O₂|NaCl
+2|Quantos ossos tem o corpo de um adulto, aproximadamente?|206|150|300|412
+2|Qual é o rio mais extenso que passa pelo Brasil?|Amazonas|São Francisco|Paraná|Tietê
+2|Quem escreveu "Dom Casmurro"?|Machado de Assis|José de Alencar|Jorge Amado|Graciliano Ramos
+2|Qual é a capital da Bahia?|Salvador|Recife|Fortaleza|Aracaju
+2|Em que país foi disputada a Copa do Mundo de 2014?|Brasil|Alemanha|África do Sul|Rússia
+2|Qual planeta é conhecido como "planeta vermelho"?|Marte|Vênus|Mercúrio|Júpiter
+2|Qual é o idioma mais falado na Argentina?|Espanhol|Português|Italiano|Inglês
+2|Qual é a capital de Portugal?|Lisboa|Porto|Madri|Coimbra
+2|Qual é o maior bioma do Brasil?|Amazônia|Cerrado|Pantanal|Caatinga
+2|Qual princesa da Disney perde um sapatinho de cristal?|Cinderela|Branca de Neve|Bela|Ariel
+2|Quem foi o compositor de "Garota de Ipanema" junto com Vinicius de Moraes?|Tom Jobim|Chico Buarque|Caetano Veloso|Cartola
+2|Quantos segundos tem um minuto?|60|100|30|120
+2|Qual é o nome do processo em que a água vira vapor?|Evaporação|Condensação|Solidificação|Fusão
+2|Qual é a capital do Amazonas?|Manaus|Belém|Porto Velho|Rio Branco
+2|Qual é o nome da famosa estátua de braços abertos no Rio de Janeiro?|Cristo Redentor|Estátua da Liberdade|Cristo Rei|Nossa Senhora Aparecida
+2|Em que país surgiram as Olimpíadas na Antiguidade?|Grécia|Itália|Egito|China
+2|Qual é o metal mais usado para fazer fios elétricos?|Cobre|Ferro|Ouro|Chumbo
+2|Quem é conhecido como o "Rei do Futebol"?|Pelé|Garrincha|Zico|Ronaldo
+2|Quantos graus tem um ângulo reto?|90|45|180|360
+2|Qual é a capital dos Estados Unidos?|Washington, D.C.|Nova York|Los Angeles|Chicago
+2|Qual destes animais é um anfíbio?|Sapo|Lagarto|Cobra|Tartaruga
+2|Qual é o nome do conjunto de leis mais importante de um país?|Constituição|Código Penal|Estatuto|Decreto
+2|Em que estado brasileiro fica a cidade de Gramado?|Rio Grande do Sul|Santa Catarina|Paraná|Minas Gerais
+2|Qual é o resultado de 12 x 12?|144|124|132|154
+2|Quem foi o primeiro homem a pisar na Lua?|Neil Armstrong|Yuri Gagarin|Buzz Aldrin|Louis Armstrong
+2|Qual é o maior deserto quente do mundo?|Saara|Atacama|Gobi|Kalahari
+2|Em qual cidade fica o Pelourinho?|Salvador|Ouro Preto|Olinda|São Luís
+2|Qual escritor criou o Sítio do Picapau Amarelo?|Monteiro Lobato|Ziraldo|Ruth Rocha|Mauricio de Sousa
+2|Quantos centímetros tem um metro?|100|10|1.000|50
+2|Qual é o nome da camada que protege a Terra dos raios ultravioleta?|Camada de ozônio|Troposfera|Crosta|Magnetosfera
+2|Qual é a capital de Minas Gerais?|Belo Horizonte|Uberlândia|Juiz de Fora|Ouro Preto
+2|Quem criou a Turma da Mônica?|Mauricio de Sousa|Ziraldo|Monteiro Lobato|Ruth Rocha
+2|Qual é o ponto mais alto do Brasil?|Pico da Neblina|Pico da Bandeira|Monte Roraima|Pedra da Gávea
+2|Qual destes países NÃO faz fronteira com o Brasil?|Chile|Peru|Colômbia|Bolívia
+2|Qual é o maior órgão do corpo humano?|Pele|Fígado|Cérebro|Intestino
+2|Em que ano terminou a Segunda Guerra Mundial?|1945|1939|1918|1950
+2|Que cientista formulou a teoria da relatividade?|Albert Einstein|Isaac Newton|Galileu Galilei|Nikola Tesla
+2|Quantas casas tem um tabuleiro de xadrez?|64|36|81|100
+2|Qual é a capital do Japão?|Tóquio|Pequim|Seul|Osaka
+2|Quem é o autor de "O Pequeno Príncipe"?|Antoine de Saint-Exupéry|Júlio Verne|Victor Hugo|Charles Perrault
+2|Qual é o nome do famoso dia de festa em que se usa fantasia e se desfila em escola de samba?|Carnaval|Réveillon|Páscoa|Corpus Christi
+2|Qual é o nome do vulcão que destruiu Pompeia?|Vesúvio|Etna|Stromboli|Fuji
+2|Quantos jogadores tem um time de vôlei em quadra?|6|5|7|11
+2|O que mede um termômetro?|Temperatura|Pressão|Umidade|Velocidade do vento
+2|Qual é o estado brasileiro com a maior população?|São Paulo|Minas Gerais|Rio de Janeiro|Bahia
+2|Qual destes é um prato típico mineiro?|Feijão tropeiro|Acarajé|Tacacá|Barreado
+2|Qual é a capital do Ceará?|Fortaleza|Natal|Teresina|São Luís
+2|Qual é o nome científico do ser humano?|Homo sapiens|Homo erectus|Canis lupus|Felis catus
+2|Qual é o instrumento principal de uma bateria de escola de samba que marca o tempo com som grave?|Surdo|Cuíca|Tamborim|Agogô
+2|Qual é o idioma oficial de Angola?|Português|Francês|Inglês|Espanhol
+2|Quantos lados tem um hexágono?|6|5|7|8
+2|Qual animal é o mais rápido em terra?|Guepardo|Leão|Cavalo|Antílope
+2|Qual é a capital do Paraná?|Curitiba|Londrina|Florianópolis|Maringá
+2|Em que país fica a cidade de Machu Picchu?|Peru|Bolívia|Chile|Equador
+2|Qual vitamina o corpo produz com a ajuda da luz do sol?|Vitamina D|Vitamina C|Vitamina A|Vitamina B12
+2|Quem compôs "Aquarela do Brasil"?|Ary Barroso|Noel Rosa|Pixinguinha|Dorival Caymmi
+2|O que significa a sigla ONU?|Organização das Nações Unidas|Ordem Nacional Unificada|Organização Nacional da União|Ordem das Nações Universais
+2|Qual planeta tem os anéis mais famosos?|Saturno|Júpiter|Netuno|Urano
+2|Qual é o nome do famoso cartão-postal de Curitiba feito de tubos de aço e vidro?|Ópera de Arame|Teatro Amazonas|Jardim Botânico|Museu Oscar Niemeyer
+2|Qual destas aves não voa?|Avestruz|Gavião|Andorinha|Beija-flor
+2|Quantos zeros tem um milhão?|6|5|7|9
+2|Qual estado brasileiro tem o famoso Bumba Meu Boi de Parintins?|Amazonas|Pará|Maranhão|Acre
+2|Qual é a capital do Rio Grande do Norte?|Natal|Mossoró|João Pessoa|Maceió
+2|Qual é o maior mamífero do mundo?|Baleia-azul|Elefante africano|Cachalote|Orca
+2|Quem foi o presidente que criou Brasília?|Juscelino Kubitschek|Getúlio Vargas|Jânio Quadros|Dom Pedro II
+2|Qual gás as plantas absorvem do ar na fotossíntese?|Gás carbônico|Oxigênio|Nitrogênio|Hidrogênio
+2|Em que país nasceu o futebol moderno?|Inglaterra|Brasil|Itália|Uruguai
+2|Qual é o nome dos versos de quatro linhas muito comuns na poesia popular?|Quadra|Soneto|Haicai|Terceto
+2|Qual é o sentido controlado principalmente pela língua?|Paladar|Olfato|Tato|Audição
+2|Qual destes estados fica na região Centro-Oeste?|Goiás|Tocantins|Bahia|Rondônia
+2|Qual é o nome da usina hidrelétrica construída por Brasil e Paraguai no rio Paraná?|Itaipu|Belo Monte|Tucuruí|Furnas
+2|Que nome se dá a uma palavra com sentido oposto a outra?|Antônimo|Sinônimo|Homônimo|Parônimo
+2|Quantos minutos tem um jogo de futebol, sem contar acréscimos?|90|80|100|120
+2|Qual é o maior estado do Brasil em área?|Amazonas|Pará|Mato Grosso|Minas Gerais
+2|Qual é a capital da Itália?|Roma|Milão|Veneza|Florença
+2|O que é um dicionário?|Livro com palavras e seus significados|Livro de receitas|Mapa de ruas|Livro de leis
+2|Quantos planetas tem o Sistema Solar?|8|9|7|10
+
+3|Em que ano foi assinada a Lei Áurea, que aboliu a escravidão no Brasil?|1888|1822|1889|1850
+3|Qual é o elemento químico de símbolo "Fe"?|Ferro|Flúor|Fósforo|Frâncio
+3|Quem escreveu "Grande Sertão: Veredas"?|Guimarães Rosa|Graciliano Ramos|Clarice Lispector|Euclides da Cunha
+3|Em que ano foi proclamada a República no Brasil?|1889|1888|1822|1891
+3|Qual é a capital da Austrália?|Camberra|Sydney|Melbourne|Perth
+3|Qual é o menor país do mundo?|Vaticano|Mônaco|San Marino|Liechtenstein
+3|Quem pintou o quadro "Abaporu"?|Tarsila do Amaral|Anita Malfatti|Di Cavalcanti|Candido Portinari
+3|Qual é a velocidade aproximada da luz no vácuo?|300 mil km por segundo|30 mil km por segundo|3 milhões de km por segundo|300 km por segundo
+3|Qual é o nome do osso da coxa?|Fêmur|Tíbia|Úmero|Rádio
+3|Em que cidade nasceu o compositor Wolfgang Amadeus Mozart?|Salzburgo|Viena|Berlim|Praga
+3|Quantos jogadores tem um time de basquete em quadra?|5|6|7|4
+3|Qual é o nome do movimento cultural brasileiro de 1922, marcado pela Semana de Arte Moderna?|Modernismo|Romantismo|Barroco|Tropicalismo
+3|Qual é a fórmula química do sal de cozinha?|NaCl|KCl|CaCO₃|NaOH
+3|Qual destes foi o último imperador do Brasil?|Dom Pedro II|Dom Pedro I|Dom João VI|Dom Miguel
+3|Que arquipélago de Pernambuco é famoso pelo mergulho e pelos golfinhos-rotadores?|Fernando de Noronha|Abrolhos|Ilhabela|Ilha do Bananal
+3|De qual coletânea de contos vem a história de Aladim e a lâmpada maravilhosa?|As Mil e Uma Noites|Contos de Grimm|Fábulas de Esopo|Decamerão
+3|Qual é a capital do Canadá?|Ottawa|Toronto|Montreal|Vancouver
+3|Quantos corações tem um polvo?|3|1|2|4
+3|Quem foi o autor de "Os Lusíadas"?|Luís de Camões|Fernando Pessoa|Eça de Queirós|José Saramago
+3|Qual é o país mais populoso da América do Sul?|Brasil|Argentina|Colômbia|Peru
+3|Qual é a unidade de medida da corrente elétrica?|Ampère|Volt|Watt|Ohm
+3|Qual é o nome do líder da Inconfidência Mineira?|Tiradentes|Zumbi dos Palmares|Frei Caneca|Bento Gonçalves
+3|Qual é o nome do quilombo mais famoso do Brasil colonial?|Palmares|Canudos|Contestado|Caldeirão
+3|Qual é o planeta mais próximo do Sol?|Mercúrio|Vênus|Marte|Terra
+3|Quem escreveu "Memórias Póstumas de Brás Cubas"?|Machado de Assis|Aluísio Azevedo|Lima Barreto|José de Alencar
+3|Qual é o nome do osso que protege o cérebro?|Crânio|Esterno|Fêmur|Clavícula
+3|Qual é o nome da cidade-sede das Olimpíadas de 2016?|Rio de Janeiro|Londres|Tóquio|Pequim
+3|Qual é a capital do Tocantins?|Palmas|Araguaína|Gurupi|Porto Nacional
+3|Que arquiteto projetou os principais prédios de Brasília?|Oscar Niemeyer|Lúcio Costa|Burle Marx|Lina Bo Bardi
+3|Qual é o idioma oficial do Irã?|Persa|Árabe|Turco|Curdo
+3|Qual é o nome da guerra que o Brasil travou contra o Paraguai entre 1864 e 1870?|Guerra do Paraguai|Guerra da Cisplatina|Guerra dos Farrapos|Guerra do Contestado
+3|Qual é o órgão responsável por filtrar o sangue e produzir a urina?|Rim|Fígado|Baço|Pâncreas
+3|Em que ano o homem chegou à Lua pela primeira vez?|1969|1961|1972|1959
+3|Qual destes animais é um marsupial?|Gambá|Tatu|Capivara|Tamanduá
+3|Qual é o nome do famoso festival de rock realizado no Rio desde 1985?|Rock in Rio|Lollapalooza|Woodstock|Planeta Atlântida
+3|Qual é o país de origem do tango?|Argentina|Espanha|Cuba|México
+3|Quantos graus tem a soma dos ângulos internos de um triângulo?|180|360|90|270
+3|Qual é a capital do Egito?|Cairo|Alexandria|Luxor|Gizé
+3|Qual é o nome do pintor holandês que cortou parte da própria orelha?|Vincent van Gogh|Rembrandt|Johannes Vermeer|Piet Mondrian
+3|Quem descobriu a penicilina?|Alexander Fleming|Louis Pasteur|Marie Curie|Oswaldo Cruz
+3|Qual é o nome do conjunto de ilhas que pertence ao Equador e inspirou Darwin?|Galápagos|Canárias|Malvinas|Açores
+3|Qual estado brasileiro é conhecido como a "terra do frevo"?|Pernambuco|Bahia|Paraíba|Alagoas
+3|Qual é o símbolo químico do ouro?|Au|Ag|Or|Go
+3|Em que ano começou a Primeira Guerra Mundial?|1914|1918|1939|1905
+3|Qual é o lago navegável mais alto do mundo, na fronteira entre Peru e Bolívia?|Titicaca|Maracaibo|Poopó|Nicarágua
+3|Quem compôs "Asa Branca" junto com Humberto Teixeira?|Luiz Gonzaga|Dominguinhos|Jackson do Pandeiro|Sivuca
+3|Quantas cordas tem um cavaquinho?|4|5|6|3
+3|Qual é o nome da linha imaginária que divide a Terra em hemisfério norte e sul?|Linha do Equador|Meridiano de Greenwich|Trópico de Capricórnio|Círculo Polar
+3|Qual cidade brasileira já foi capital do país antes do Rio de Janeiro?|Salvador|Recife|São Paulo|Ouro Preto
+3|Qual é o metal líquido em temperatura ambiente?|Mercúrio|Chumbo|Alumínio|Estanho
+3|Quem foi o primeiro presidente do Brasil?|Deodoro da Fonseca|Floriano Peixoto|Prudente de Morais|Getúlio Vargas
+3|Qual é a montanha mais alta do mundo?|Monte Everest|K2|Aconcágua|Kilimanjaro
+3|Qual é o nome do instrumento que mede terremotos?|Sismógrafo|Barômetro|Anemômetro|Higrômetro
+3|Qual é a capital da Alemanha?|Berlim|Munique|Frankfurt|Hamburgo
+3|Qual destes escritores é autor de "Capitães da Areia"?|Jorge Amado|Érico Veríssimo|Rachel de Queiroz|José Lins do Rego
+3|Qual é o nome dado ao filhote de cavalo?|Potro|Bezerro|Cabrito|Cordeiro
+3|Qual destes países tem formato de bota no mapa?|Itália|Chile|Portugal|Grécia
+3|Qual é o hormônio produzido pelo pâncreas que controla o açúcar no sangue?|Insulina|Adrenalina|Tiroxina|Cortisol
+3|Em que estado fica o Parque Nacional da Chapada Diamantina?|Bahia|Goiás|Mato Grosso|Minas Gerais
+3|Qual é o número romano que representa 50?|L|C|D|X
+3|Qual é o nome do principal estádio de futebol do Rio de Janeiro?|Maracanã|Morumbi|Mineirão|São Januário
+3|Quem escreveu "A Hora da Estrela"?|Clarice Lispector|Cecília Meireles|Lygia Fagundes Telles|Rachel de Queiroz
+3|Qual é a capital da Argentina?|Buenos Aires|Córdoba|Rosário|Mendoza
+3|Qual destes é o maior dos continentes?|Ásia|África|América|Europa
+3|Qual é o nome do imperador francês derrotado em Waterloo?|Napoleão Bonaparte|Luís XIV|Carlos Magno|Luís XVI
+3|Qual é o nome do pigmento verde das plantas?|Clorofila|Melanina|Caroteno|Hemoglobina
+3|Quantos anos tem um século?|100|1.000|50|10
+3|Qual é o nome do maior rio da Europa?|Volga|Danúbio|Reno|Tâmisa
+3|Qual é a capital de Mato Grosso do Sul?|Campo Grande|Cuiabá|Dourados|Corumbá
+3|Que nome tem a figura de linguagem que exagera uma ideia, como "chorei rios de lágrimas"?|Hipérbole|Metáfora|Ironia|Eufemismo
+3|Leonardo, Michelangelo e Rafael são grandes nomes de qual período artístico?|Renascimento|Barroco|Impressionismo|Gótico
+3|Qual é a capital da Espanha?|Madri|Barcelona|Sevilha|Valência
+
+4|Qual é o elemento químico mais abundante no universo?|Hidrogênio|Hélio|Oxigênio|Carbono
+4|Em que ano o Brasil conquistou sua primeira Copa do Mundo?|1958|1950|1962|1970
+4|Qual é o nome da capital do Cazaquistão?|Astana|Almaty|Tashkent|Bishkek
+4|Qual é o número atômico do carbono?|6|8|12|14
+4|Quem escreveu "Os Sertões", sobre a Guerra de Canudos?|Euclides da Cunha|Graciliano Ramos|Guimarães Rosa|Lima Barreto
+4|Qual é o nome do tratado de 1494 que dividiu as terras entre Portugal e Espanha?|Tratado de Tordesilhas|Tratado de Madri|Tratado de Petrópolis|Tratado de Versalhes
+4|Qual é o menor osso do corpo humano, que fica no ouvido?|Estribo|Martelo|Bigorna|Falange
+4|Em que ano foi promulgada a atual Constituição do Brasil?|1988|1985|1946|1967
+4|Qual é a capital da Mongólia?|Ulan Bator|Astana|Bishkek|Tbilisi
+4|Quem pintou "Guernica"?|Pablo Picasso|Salvador Dalí|Joan Miró|Francisco Goya
+4|Qual é o símbolo químico da prata?|Ag|Au|Pt|Pr
+4|Qual é o nome do primeiro satélite artificial lançado ao espaço?|Sputnik 1|Explorer 1|Vostok 1|Apollo 1
+4|Qual é a moeda oficial do Japão?|Iene|Yuan|Won|Rúpia
+4|Que nome recebe o estudo dos fungos?|Micologia|Ficologia|Entomologia|Herpetologia
+4|Qual é a capital da Nova Zelândia?|Wellington|Auckland|Christchurch|Queenstown
+4|Qual cientista brasileiro liderou a campanha contra a febre amarela no Rio, no começo do século XX?|Oswaldo Cruz|Carlos Chagas|Vital Brazil|Adolfo Lutz
+4|Qual é o maior músculo do corpo humano?|Glúteo máximo|Bíceps|Peitoral maior|Deltoide
+4|Quantas teclas tem um piano padrão?|88|76|96|100
+4|Depois do Brasil, qual é o maior país da América do Sul em área?|Argentina|Peru|Colômbia|Bolívia
+4|Qual é o nome do período geológico em que viveu o Tiranossauro rex?|Cretáceo|Jurássico|Triássico|Paleógeno
+4|Em que ano caiu o Muro de Berlim?|1989|1991|1985|1961
+4|Qual é a capital do Butão?|Thimphu|Katmandu|Daca|Lhasa
+4|Quem compôs "As Quatro Estações"?|Antonio Vivaldi|Johann Sebastian Bach|Ludwig van Beethoven|Frédéric Chopin
+4|Qual é o gás nobre mais abundante na atmosfera da Terra?|Argônio|Neônio|Hélio|Criptônio
+4|Em que cidade mineira fica o Santuário do Bom Jesus de Matosinhos, com os profetas de Aleijadinho?|Congonhas|Ouro Preto|Mariana|Tiradentes
+4|Qual é o nome do ponto mais profundo dos oceanos?|Fossa das Marianas|Fossa de Porto Rico|Fossa de Java|Fossa de Tonga
+4|Qual é o maior satélite natural do Sistema Solar?|Ganimedes|Titã|Lua|Europa
+4|Quem foi o primeiro brasileiro a ir ao espaço?|Marcos Pontes|Alberto Santos-Dumont|César Lattes|Bartolomeu de Gusmão
+4|Que filósofo grego foi condenado a beber cicuta?|Sócrates|Platão|Aristóteles|Diógenes
+4|Qual é o nome do conjunto de normas que regula o português escrito, assinado por países lusófonos em 1990?|Acordo Ortográfico|Tratado de Lisboa|Convenção de Brasília|Carta de Luanda
+4|Qual é o rio que passa por Paris?|Sena|Loire|Ródano|Garona
+4|Qual é a unidade de medida da frequência?|Hertz|Joule|Pascal|Newton
+4|Quem foi o autor da teoria da evolução por seleção natural?|Charles Darwin|Gregor Mendel|Jean-Baptiste Lamarck|Alfred Nobel
+4|Qual é o maior país da África em área?|Argélia|Sudão|Congo|Nigéria
+4|Em que ano o Brasil sediou sua primeira Copa do Mundo?|1950|1938|1962|2014
+4|Qual é o nome da revolta de 1904 no Rio contra a vacinação obrigatória?|Revolta da Vacina|Revolta da Chibata|Revolta dos Malês|Sabinada
+4|Qual é o elemento químico de símbolo "K"?|Potássio|Criptônio|Cálcio|Cobalto
+4|Qual é a capital da Turquia?|Ancara|Istambul|Izmir|Antália
+4|Qual é a obra mais famosa de Miguel de Cervantes?|Dom Quixote|O Príncipe|A Divina Comédia|Fausto
+4|Quantos elementos tem a tabela periódica atualmente reconhecidos pela IUPAC?|118|108|112|126
+4|Qual destes planetas gira "deitado", com o eixo muito inclinado?|Urano|Netuno|Saturno|Vênus
+4|Quem foi a primeira mulher a ganhar um Prêmio Nobel?|Marie Curie|Rosalind Franklin|Ada Lovelace|Florence Nightingale
+4|Qual é a capital do Marrocos?|Rabat|Casablanca|Marrakech|Fez
+4|Qual é o nome do aviador brasileiro que voou com o 14-Bis em Paris em 1906?|Alberto Santos-Dumont|Bartolomeu de Gusmão|Augusto Severo|Edu Chaves
+4|Qual é o osso do braço entre o ombro e o cotovelo?|Úmero|Rádio|Ulna|Clavícula
+4|Qual é o lugar mais seco do mundo fora dos polos?|Deserto do Atacama|Saara|Deserto de Gobi|Vale da Morte
+4|Qual é a língua com mais falantes nativos no mundo?|Mandarim|Inglês|Espanhol|Hindi
+4|Em que país fica a antiga cidade de Petra, esculpida na rocha?|Jordânia|Egito|Israel|Síria
+4|Quem compôs a ópera "O Guarani"?|Carlos Gomes|Heitor Villa-Lobos|Chiquinha Gonzaga|Ernesto Nazareth
+4|Qual é o nome do primeiro computador eletrônico de uso geral, de 1945?|ENIAC|UNIVAC|Apple I|Colossus
+4|Qual é a temperatura de ebulição da água ao nível do mar, em graus Fahrenheit?|212|100|180|273
+4|Qual destas cidades foi a primeira capital do Brasil?|Salvador|Rio de Janeiro|São Vicente|Olinda
+4|Qual escultor e arquiteto do barroco mineiro tinha o apelido de Aleijadinho?|Antônio Francisco Lisboa|Mestre Valentim|Manuel da Costa Ataíde|Victor Brecheret
+4|Qual é o nome do escritor de "Cem Anos de Solidão"?|Gabriel García Márquez|Mario Vargas Llosa|Jorge Luis Borges|Pablo Neruda
+4|Qual é o estado brasileiro que faz fronteira com mais países?|Amazonas|Acre|Mato Grosso do Sul|Roraima

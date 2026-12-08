@@ -8,6 +8,7 @@ import { Sala as SalaCaca } from './jogos/caca-palavras/jogo.js';
 import { Sala as SalaCinco } from './jogos/cinco-letras/jogo.js';
 import { Sala as SalaMonta } from './jogos/monta-palavras/jogo.js';
 import { Sala as SalaCruzadas } from './jogos/palavras-cruzadas/jogo.js';
+import { Sala as SalaTopo, lerPerguntas } from './jogos/rumo-ao-topo/jogo.js';
 
 const PEER_ID = process.env.PEER_ID || 'jogos-ao-vivo-srv-r7k2mz';
 const LIMITE_POR_JOGO = 80;
@@ -29,6 +30,7 @@ const JOGOS = new Map([
   ['cinco-letras', { nome: 'Cinco Letras', sala: salaFixa(() => new SalaCinco(ler('./jogos/cinco-letras/palavras5.json'))) }],
   ['monta-palavras', { nome: 'Monta-Palavras', sala: salaFixa(() => new SalaMonta(ler('./jogos/monta-palavras/rodadas.json'))) }],
   ['palavras-cruzadas', { nome: 'Palavras Cruzadas', sala: salaFixa(() => new SalaCruzadas(ler('./jogos/palavras-cruzadas/pistas.json'))) }],
+  ['rumo-ao-topo', { nome: 'Rumo ao Topo', sala: salaFixa(() => new SalaTopo(lerPerguntas(fs.readFileSync(new URL('./jogos/rumo-ao-topo/perguntas.txt', import.meta.url), 'utf8')))) }],
 ]);
 log(`${JOGOS.size} jogos prontos: ${[...JOGOS.values()].map((j) => j.nome).join(', ')}`);
 

@@ -8,6 +8,7 @@
   const ler = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 
   const JOGOS = [
+    { id: 'rumo-ao-topo', nome: 'Rumo ao Topo', desc: 'Quiz ao vivo: 15 perguntas até 1 milhão. Quem chega mais alto?', cor: '#ffcf4a', tag: 'Novo!' },
     { id: 'palavra-secreta', nome: 'Palavra Secreta', desc: 'As letras vão aparecendo: seja o primeiro a adivinhar a palavra!', cor: '#ff4fa3', tag: 'Adivinhe' },
     { id: 'caca-palavras', nome: 'Caça-Palavras', desc: 'A mesma grade para todos: quem acha mais palavras primeiro?', cor: '#29d8ff', tag: 'Procure' },
     { id: 'cinco-letras', nome: 'Cinco Letras', desc: 'Descubra a palavra de 5 letras em 6 tentativas, junto com a galera.', cor: '#3ff28d', tag: 'Deduza' },
@@ -16,7 +17,7 @@
   ];
 
   // ---------- perfil compartilhado por todos os jogos ----------
-  const prefixos = ['ps', 'cp', 'cl', 'mp', 'pc'];
+  const prefixos = ['ps', 'cp', 'cl', 'mp', 'pc', 'rt'];
   const nomeSalvo = () => ler('jv_nome') || prefixos.map((p) => ler(p + '_nome')).find(Boolean) || '';
   let avatar = ler('jv_avatar') || prefixos.map((p) => ler(p + '_avatar')).find(Boolean) || AVATARES[(Math.random() * AVATARES.length) | 0];
 
