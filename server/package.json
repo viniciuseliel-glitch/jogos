@@ -1,0 +1,12 @@
+{
+  "name": "jogos-ao-vivo-servidor",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node jogos/palavras-cruzadas/teste.mjs && node jogos/monta-palavras/teste.mjs && node jogos/cinco-letras/teste.mjs && node jogos/caca-palavras/teste-grade.mjs"
+  },
+  "dependencies": { "node-datachannel": "^0.29.0", "ws": "^8.18.0" }
+}

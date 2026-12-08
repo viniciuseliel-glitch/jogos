@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#120a2b">
+<meta name="description" content="Jogos de palavras multiplayer em tempo real: escolha um jogo e jogue com todo mundo que está online.">
+<title>Jogos ao Vivo</title>
+<link rel="icon" href="icones/icone-96.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jogos ao Vivo">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="menu.css?v=1">
+</head>
+<body>
+<div class="fundo" aria-hidden="true"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+
+<div class="pagina">
+  <header class="topo">
+    <h1 class="marca"><span class="marca-ic" aria-hidden="true">🎮</span><span>Jogos <b>ao Vivo</b></span></h1>
+    <span class="pill" id="pill-total" title="Pessoas jogando agora"><i class="ponto"></i><b id="total">–</b><span>&nbsp;online</span></span>
+  </header>
+
+  <p class="intro">Jogos de palavras em tempo real: todo mundo joga junto, ao mesmo tempo. Escolha um e entre!</p>
+
+  <section class="perfil" id="perfil" aria-label="Seu perfil">
+    <button type="button" class="perfil-av" id="perfil-av" aria-label="Trocar bichinho" title="Trocar bichinho">🦊</button>
+    <label class="perfil-nome">
+      <span>Você joga como</span>
+      <input id="in-nome" maxlength="16" autocomplete="nickname" placeholder="Seu apelido" enterkeyhint="done">
+    </label>
+    <div class="avatares" id="avatares" role="radiogroup" aria-label="Escolha seu bichinho" hidden></div>
+  </section>
+
+  <section class="jogos" id="jogos" aria-label="Jogos"></section>
+
+  <button type="button" id="btn-instalar" class="btn-instalar" hidden><span class="ic">📲</span><span><b>Instalar o app</b><small>Todos os jogos num ícone só na tela inicial</small></span></button>
+
+  <p class="rodape" id="status">Conectando ao servidor…</p>
+</div>
+
+<div id="ov-instalar" class="overlay" role="dialog" aria-modal="true" aria-labelledby="inst-titulo">
+  <div class="cartao-instalar">
+    <img src="icones/icone-192.png" alt="" width="72" height="72">
+    <h2 id="inst-titulo">Instalar Jogos ao Vivo</h2>
+    <ol id="inst-passos"></ol>
+    <button type="button" class="btn-ok" id="btn-inst-ok">Entendi</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="config.js?v=1"></script>
+<script src="menu.js?v=1"></script>
+</body>
+</html>

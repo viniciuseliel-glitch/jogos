@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1440">
+<meta name="description" content="Caça-palavras ao vivo: todo mundo na mesma grade, quem achar a palavra primeiro leva os pontos!">
+<title>Caça-Palavras ao Vivo</title>
+<link rel="icon" href="icones/icone-96.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icones/icone-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Caça-Palavras">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=20">
+</head>
+<body>
+<div class="fundo" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+  <div id="letras-fundo"></div>
+</div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="camada-reacoes" aria-hidden="true"></div>
+<div id="flash" aria-hidden="true"></div>
+
+<!-- ENTRADA -->
+<section id="tela-entrada" class="tela ativa">
+  <div class="cartao-entrada">
+    <a class="voltar-menu" id="lnk-menu" href="../">‹ Todos os jogos</a>
+    <h1 class="logo" aria-label="Caça-Palavras">
+      <span class="logo-linha" data-palavra="CAÇA"></span>
+      <span class="logo-linha l2" data-palavra="PALAVRAS"></span>
+    </h1>
+    <p class="subtitulo">Todo mundo joga na <b>mesma grade</b>, ao vivo. Achou uma palavra? Marque rápido, porque quem marcar primeiro leva os pontos!</p>
+
+    <form id="form-entrar" autocomplete="off">
+      <label class="campo">
+        <span>Seu apelido</span>
+        <input id="in-nome" maxlength="16" placeholder="Como te chamam?" required>
+      </label>
+      <div class="campo">
+        <span>Escolha seu bichinho</span>
+        <div id="avatares" class="avatares" role="radiogroup" aria-label="Avatar"></div>
+      </div>
+      <button id="btn-entrar" class="btn-principal" type="submit"><span>Jogar agora</span><b>▶</b></button>
+    </form>
+    <div id="status-con" class="status-con" role="status"></div>
+    <button type="button" id="btn-instalar" class="btn-instalar" hidden><span class="ic">📲</span><span><b>Instalar o app</b><small>Abra pela tela inicial, em tela cheia</small></span></button>
+
+    <ul class="como-jogar">
+      <li><b>👆</b><span>Arraste o dedo sobre a palavra, ou toque na 1ª e na última letra</span></li>
+      <li><b>⚡</b><span>Quem marcar primeiro leva os pontos. Combos valem mais!</span></li>
+      <li><b>🏆</b><span>5 rodadas por partida: pódio e pontos zerados</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- JOGO -->
+<section id="tela-jogo" class="tela">
+  <header class="topo">
+    <div class="marca"><a class="btn-icone btn-menu" id="btn-menu" href="../" title="Menu de jogos" aria-label="Voltar ao menu de jogos">🏠</a><button type="button" class="marca-q" id="btn-sair" title="Trocar nome ou bichinho" aria-label="Trocar nome ou bichinho">🔎</button><span class="marca-txt">Caça-Palavras</span></div>
+    <div class="info-sala">
+      <span class="pill"><i>🎯</i><span class="so-desk">Rodada&nbsp;</span><span id="lbl-rodada">1/5</span></span>
+      <span class="pill online"><i class="ponto-on"></i><span id="lbl-online">1</span><span class="so-desk">&nbsp;online</span></span>
+    </div>
+    <div class="acoes">
+      <button class="btn-icone" id="btn-instalar-topo" title="Instalar o app" aria-label="Instalar o app" hidden>📲</button>
+      <button class="btn-icone" id="btn-convidar" title="Convidar amigos" aria-label="Convidar amigos">🔗</button>
+      <button class="btn-icone" id="btn-som" title="Efeitos sonoros" aria-label="Efeitos sonoros">🔊</button>
+      <button class="btn-icone" id="btn-voz" title="Voz das palavras achadas" aria-label="Voz das palavras achadas">🗣️</button>
+      <button class="btn-icone" id="btn-musica" title="Música" aria-label="Música">🎵</button>
+      <button class="btn-icone" id="btn-tela" title="Tela cheia" aria-label="Tela cheia">⛶</button>
+    </div>
+  </header>
+
+  <main class="area">
+    <section class="palco" id="palco">
+      <div class="barra-rodada">
+        <div class="chip-categoria" id="chip-cat"><span class="cat-emoji" id="cat-emoji">🔎</span><span><small>Tema</small><b id="cat-nome">—</b></span></div>
+        <div class="placar-rodada">
+          <span class="relogio" id="relogio"><i>⏱</i><b id="tempo">--:--</b></span>
+          <span class="contador" id="contador"><b id="achadas">0</b>/<span id="total">10</span></span>
+        </div>
+      </div>
+      <span class="barra-tempo"><i id="barra-tempo"></i></span>
+
+      <div class="jogo-corpo">
+        <div class="grade-wrap" id="grade-wrap">
+          <div class="grade" id="grade" role="grid" aria-label="Grade de letras"></div>
+          <svg class="tracos" id="tracos" aria-hidden="true"></svg>
+          <div class="grade-espera" id="grade-espera"><span>⏳</span><p>Aguardando a rodada…</p></div>
+        </div>
+        <div class="lado-palavras">
+          <p class="selecao" id="selecao" aria-live="polite">&nbsp;</p>
+          <ul class="lista-palavras" id="lista-palavras"></ul>
+        </div>
+      </div>
+      <div class="reacoes" id="reacoes"></div>
+    </section>
+
+    <aside class="lateral">
+      <div class="painel painel-ranking">
+        <h2>🏆 Ranking da partida</h2>
+        <ol id="ranking" class="ranking"></ol>
+      </div>
+    </aside>
+  </main>
+</section>
+
+<!-- OVERLAYS -->
+<div id="ov-contagem" class="overlay contagem"><div class="num" id="contagem-num">3</div><p id="contagem-txt">Prepare-se!</p></div>
+
+<div id="ov-acerto" class="overlay acerto" aria-hidden="true">
+  <div class="carimbo" id="acerto-carimbo">FECHOU!</div>
+  <div class="pts-grande" id="acerto-pts"></div>
+</div>
+
+<div id="ov-fim" class="overlay fim">
+  <div class="cartao-fim">
+    <p class="rotulo" id="fim-rotulo">Fim da rodada</p>
+    <div class="titulo-fim" id="fim-titulo"></div>
+    <ul class="lista-acertos" id="fim-lista"></ul>
+    <p class="nao-achadas" id="fim-nao"></p>
+    <div class="proxima"><span id="fim-prox">Próxima rodada em instantes…</span><span class="barra"><i id="fim-barra"></i></span></div>
+  </div>
+</div>
+
+<div id="ov-podio" class="overlay podio">
+  <div class="cartao-podio">
+    <h2 id="podio-titulo">🏆 Fim da partida!</h2>
+    <div class="podio-base" id="podio-base"></div>
+    <p class="podio-nota">Os pontos zeram agora. Nova partida já vai começar!</p>
+    <span class="barra"><i id="podio-barra"></i></span>
+  </div>
+</div>
+
+<div id="ov-instalar" class="overlay instalar"><div class="cartao-instalar" role="dialog" aria-labelledby="inst-titulo">
+  <img src="../icones/icone-192.png" alt="" width="72" height="72">
+  <h2 id="inst-titulo">Instalar Jogos ao Vivo</h2>
+  <ol id="inst-passos"></ol>
+  <button type="button" class="btn-principal" id="btn-inst-ok"><span>Entendi</span></button>
+</div></div>
+<div id="ov-recon" class="overlay recon"><div class="cartao-recon"><div class="giro"></div><p id="recon-txt">Reconectando ao servidor…</p><button type="button" class="btn-principal" id="btn-voltar"><span>Voltar a jogar</span><b>▶</b></button></div></div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="config.js?v=20"></script>
+<script src="audio.js?v=20"></script>
+<script src="fx.js?v=20"></script>
+<script src="app.js?v=20"></script>
+</body>
+</html>

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#1a0d3d">
+<meta name="description" content="Jogo multiplayer: adivinhe a palavra secreta antes de todo mundo! As letras vão aparecendo com o tempo.">
+<title>Palavra Secreta</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23ff4fa3'/><text x='50' y='72' font-size='64' text-anchor='middle' font-family='Arial' font-weight='900' fill='white'>?</text></svg>">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icones/icone-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Palavra Secreta">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=20">
+</head>
+<body>
+<div class="fundo" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+  <div id="letras-fundo"></div>
+</div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="camada-reacoes" aria-hidden="true"></div>
+<div id="flash" aria-hidden="true"></div>
+
+<!-- ENTRADA -->
+<section id="tela-entrada" class="tela ativa">
+  <div class="cartao-entrada">
+    <a class="voltar-menu" id="lnk-menu" href="../">‹ Todos os jogos</a>
+    <h1 class="logo" aria-label="Palavra Secreta">
+      <span class="logo-linha" data-palavra="PALAVRA"></span>
+      <span class="logo-linha secreta" data-palavra="SECRETA"></span>
+    </h1>
+    <p class="subtitulo">Todo mundo joga junto na mesma partida. Descubra a palavra antes dos outros: a cada poucos segundos uma letra se revela!</p>
+
+    <form id="form-entrar" autocomplete="off">
+      <label class="campo">
+        <span>Seu apelido</span>
+        <input id="in-nome" maxlength="16" placeholder="Como te chamam?" required>
+      </label>
+      <div class="campo">
+        <span>Escolha seu bichinho</span>
+        <div id="avatares" class="avatares" role="radiogroup" aria-label="Avatar"></div>
+      </div>
+      <button id="btn-entrar" class="btn-principal" type="submit"><span>Jogar agora</span><b>▶</b></button>
+    </form>
+    <div id="status-con" class="status-con" role="status"></div>
+    <button type="button" id="btn-instalar" class="btn-instalar" hidden><span class="ic">📲</span><span><b>Instalar o app</b><small>Abra pela tela inicial, em tela cheia</small></span></button>
+
+    <ul class="como-jogar">
+      <li><b>💡</b><span>Letras vão aparecendo até alguém acertar</span></li>
+      <li><b>⚡</b><span>Quando alguém acerta, os outros têm 15s</span></li>
+      <li><b>🏆</b><span>A cada 10 rodadas: pódio e pontos zerados</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- JOGO -->
+<section id="tela-jogo" class="tela">
+  <header class="topo">
+    <div class="marca"><a class="btn-icone btn-menu" id="btn-menu" href="../" title="Menu de jogos" aria-label="Voltar ao menu de jogos">🏠</a><button type="button" class="marca-q" id="btn-sair" title="Trocar nome ou bichinho" aria-label="Trocar nome ou bichinho">?</button><span class="marca-txt">Palavra Secreta</span></div>
+    <div class="info-sala">
+      <span class="pill"><i>🎯</i><span class="so-desk">Rodada&nbsp;</span><span id="lbl-rodada">1/10</span></span>
+      <span class="pill online"><i class="ponto-on"></i><span id="lbl-online">1</span><span class="so-desk">&nbsp;online</span></span>
+    </div>
+    <div class="acoes">
+      <button class="btn-icone" id="btn-instalar-topo" title="Instalar o app" aria-label="Instalar o app" hidden>📲</button>
+      <button class="btn-icone" id="btn-convidar" title="Convidar amigos" aria-label="Convidar amigos">🔗</button>
+      <button class="btn-icone" id="btn-som" title="Efeitos sonoros" aria-label="Efeitos sonoros">🔊</button>
+      <button class="btn-icone" id="btn-voz" title="Voz dos chutes" aria-label="Voz dos chutes">🗣️</button>
+      <button class="btn-icone" id="btn-musica" title="Música" aria-label="Música">🎵</button>
+      <button class="btn-icone" id="btn-tela" title="Tela cheia" aria-label="Tela cheia">⛶</button>
+    </div>
+  </header>
+
+  <main class="area">
+    <section class="palco" id="palco">
+      <div class="palco-topo">
+        <div class="chip-categoria" id="chip-cat"><span class="cat-emoji" id="cat-emoji">❓</span><span><small>Categoria</small><b id="cat-nome">—</b></span></div>
+        <div class="timer" id="timer">
+          <svg viewBox="0 0 64 64" aria-hidden="true"><circle class="trilho" cx="32" cy="32" r="28"/><circle class="arco" id="timer-arco" cx="32" cy="32" r="28"/></svg>
+          <span id="timer-num">--</span>
+        </div>
+      </div>
+
+      <div class="palavra-wrap">
+        <div id="palavra" class="palavra" aria-live="polite"></div>
+      </div>
+      <div class="dicas-info" id="dicas-info"><span id="txt-tamanho">Aguardando a rodada…</span><span class="barra-dica"><i id="barra-dica"></i></span></div>
+
+      <div id="bolhas" class="bolhas" aria-hidden="true"></div>
+      <form id="form-chute" class="form-chute" autocomplete="off">
+        <input id="in-chute" maxlength="32" placeholder="Digite seu chute…" enterkeyhint="send" autocapitalize="characters" spellcheck="false">
+        <button type="submit" class="btn-chutar">Chutar</button>
+      </form>
+      <div class="reacoes" id="reacoes"></div>
+    </section>
+
+    <aside class="lateral">
+      <div class="abas" role="tablist">
+        <button class="aba ativa" data-aba="ranking" role="tab">🏆 Ranking</button>
+        <button class="aba" data-aba="feed" role="tab">💬 Chutes <i class="badge" id="badge-feed"></i></button>
+      </div>
+      <div class="painel painel-ranking ativo" data-painel="ranking">
+        <h2>🏆 Ranking da partida</h2>
+        <ol id="ranking" class="ranking"></ol>
+      </div>
+      <div class="painel painel-feed" data-painel="feed">
+        <h2>💬 Chutes e conversa</h2>
+        <div id="feed" class="feed"></div>
+      </div>
+    </aside>
+  </main>
+</section>
+
+<!-- OVERLAYS -->
+<div id="ov-contagem" class="overlay contagem"><div class="num" id="contagem-num">3</div><p>Prepare-se!</p></div>
+
+<div id="ov-acerto" class="overlay acerto" aria-hidden="true">
+  <div class="carimbo">ACERTOU!</div>
+  <div class="pts-grande" id="acerto-pts">+0</div>
+  <div class="detalhe-pts" id="acerto-detalhe"></div>
+</div>
+
+<div id="ov-fim" class="overlay fim">
+  <div class="cartao-fim">
+    <p class="rotulo">A palavra era</p>
+    <div class="palavra-fim" id="fim-palavra"></div>
+    <p class="cat-fim" id="fim-cat"></p>
+    <ul class="lista-acertos" id="fim-lista"></ul>
+    <div class="proxima"><span id="fim-prox">Próxima rodada em instantes…</span><span class="barra"><i id="fim-barra"></i></span></div>
+  </div>
+</div>
+
+<div id="ov-podio" class="overlay podio">
+  <div class="cartao-podio">
+    <h2 id="podio-titulo">🏆 Fim da partida!</h2>
+    <div class="podio-base" id="podio-base"></div>
+    <p class="podio-nota">Os pontos zeram agora. Nova partida já vai começar!</p>
+    <span class="barra"><i id="podio-barra"></i></span>
+  </div>
+</div>
+
+<div id="ov-instalar" class="overlay instalar"><div class="cartao-instalar" role="dialog" aria-labelledby="inst-titulo">
+  <img src="../icones/icone-192.png" alt="" width="72" height="72">
+  <h2 id="inst-titulo">Instalar Jogos ao Vivo</h2>
+  <ol id="inst-passos"></ol>
+  <button type="button" class="btn-principal" id="btn-inst-ok"><span>Entendi</span></button>
+</div></div>
+<div id="ov-recon" class="overlay recon"><div class="cartao-recon"><div class="giro"></div><p id="recon-txt">Reconectando ao servidor…</p><button type="button" class="btn-principal" id="btn-voltar"><span>Voltar a jogar</span><b>▶</b></button></div></div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="config.js?v=20"></script>
+<script src="audio.js?v=20"></script>
+<script src="fx.js?v=20"></script>
+<script src="app.js?v=20"></script>
+</body>
+</html>

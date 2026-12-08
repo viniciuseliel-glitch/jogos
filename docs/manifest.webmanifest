@@ -1,0 +1,94 @@
+{
+  "name": "Jogos ao Vivo",
+  "short_name": "Jogos ao Vivo",
+  "description": "Jogos de palavras multiplayer em tempo real: Palavra Secreta, Caça-Palavras, Cinco Letras, Monta-Palavras e Palavras Cruzadas.",
+  "lang": "pt-BR",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#120a2b",
+  "theme_color": "#120a2b",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
+  "icons": [
+    {
+      "src": "icones/icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icones/icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icones/icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Palavra Secreta",
+      "url": "palavra-secreta/?entrar=1",
+      "icons": [
+        {
+          "src": "palavra-secreta/icones/icone-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Caça-Palavras",
+      "url": "caca-palavras/?entrar=1",
+      "icons": [
+        {
+          "src": "caca-palavras/icones/icone-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Cinco Letras",
+      "url": "cinco-letras/?entrar=1",
+      "icons": [
+        {
+          "src": "cinco-letras/icones/icone-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Monta-Palavras",
+      "url": "monta-palavras/?entrar=1",
+      "icons": [
+        {
+          "src": "monta-palavras/icones/icone-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Palavras Cruzadas",
+      "url": "palavras-cruzadas/?entrar=1",
+      "icons": [
+        {
+          "src": "palavras-cruzadas/icones/icone-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

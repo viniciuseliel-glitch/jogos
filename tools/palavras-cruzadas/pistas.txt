@@ -1,0 +1,370 @@
+# palavra|pista  (acentos podem ficar; na grade vira tudo maiúsculo sem acento)
+# --- animais ---
+gato|Bichano que mia
+cão|Melhor amigo do homem
+rato|Roedor que adora queijo
+leão|Rei da selva
+tigre|Felino listrado
+zebra|Cavalo listrado da África
+macaco|Pula de galho em galho
+girafa|Animal de pescoço comprido
+elefante|Tem tromba e presas de marfim
+cavalo|Animal que relincha
+vaca|Dá leite e faz mu
+porco|Vive na lama e faz oinc
+ovelha|Dá lã e faz bé
+pato|Ave que faz quá-quá
+galo|Canta ao amanhecer
+coruja|Ave noturna de olhos grandes
+águia|Ave de rapina de visão aguçada
+peixe|Respira pelas guelras
+tubarão|Predador dos mares
+baleia|Maior mamífero do planeta
+golfinho|Mamífero marinho brincalhão
+polvo|Tem oito tentáculos
+sapo|Anfíbio que coaxa
+cobra|Réptil sem patas
+jacaré|Réptil de boca enorme dos rios
+tartaruga|Anda devagar com a casa nas costas
+abelha|Inseto que faz mel
+formiga|Inseto que trabalha em colônia
+borboleta|Já foi lagarta
+aranha|Tece teias
+mosquito|Pica e zumbe à noite
+camelo|Animal do deserto com corcovas
+urso|Grande mamífero que hiberna
+lobo|Uiva para a lua
+raposa|Animal esperto de cauda peluda
+coelho|Orelhudo que come cenoura
+esquilo|Guarda nozes para o inverno
+pinguim|Ave que não voa e vive no gelo
+papagaio|Ave que imita a fala
+arara|Ave colorida da Amazônia
+tucano|Ave de bico grande e colorido
+onça|Felina pintada do Brasil
+anta|Maior mamífero terrestre do Brasil
+burro|Parente do cavalo, teimoso
+foca|Mamífero que bate palmas no circo
+lula|Molusco que solta tinta
+camarão|Crustáceo rosado da moqueca
+caranguejo|Anda de lado na praia
+minhoca|Vive na terra e ajuda o solo
+morcego|Mamífero que voa à noite
+# --- frutas e comida ---
+maçã|Fruta da Branca de Neve
+banana|Fruta amarela do macaco
+uva|Fruta do vinho
+laranja|Fruta cítrica do suco
+limão|Fruta azeda da limonada
+manga|Fruta tropical de caroço grande
+abacaxi|Fruta com coroa
+morango|Fruta vermelha com sementes por fora
+melancia|Fruta grande, verde por fora e vermelha por dentro
+mamão|Fruta laranja com sementes pretas
+pera|Fruta parecida com a maçã
+coco|Fruta com água dentro
+caju|Fruta cuja castanha fica do lado de fora
+goiaba|Fruta da goiabada
+cereja|Fica em cima do bolo
+pão|Feito na padaria
+arroz|Par do feijão
+feijão|Grão da feijoada
+queijo|Feito de leite coalhado
+leite|Bebida branca da vaca
+ovo|A galinha bota
+bolo|Doce de aniversário
+pizza|Prato italiano redondo
+sopa|Comida quente servida no prato fundo
+mel|Doce feito pelas abelhas
+sal|Tempero do mar
+açúcar|Deixa o café doce
+café|Bebida preta da manhã
+chá|Bebida de folhas em infusão
+suco|Bebida feita da fruta
+batata|Vira purê ou frita
+cenoura|Legume laranja do coelho
+tomate|Fruto vermelho do molho
+alface|Folha verde da salada
+cebola|Faz chorar quando cortada
+milho|Vira pipoca
+pipoca|Estoura na panela
+chocolate|Doce feito do cacau
+sorvete|Doce gelado de casquinha
+biscoito|Bolacha
+macarrão|Massa do espaguete
+carne|Vai na churrasqueira
+manteiga|Passa no pão
+farofa|Feita de farinha de mandioca
+pudim|Sobremesa com calda de caramelo
+# --- casa e objetos ---
+casa|Lugar onde se mora
+porta|Abre e fecha para entrar
+janela|Abertura para ver lá fora
+mesa|Móvel das refeições
+cadeira|Móvel para sentar
+cama|Móvel para dormir
+sofá|Assento estofado da sala
+tapete|Cobre o chão
+espelho|Reflete a imagem
+relógio|Marca as horas
+lâmpada|Acende para iluminar
+vela|Ilumina com chama
+chave|Abre a fechadura
+panela|Usada para cozinhar no fogão
+prato|Onde se serve a comida
+garfo|Talher com dentes
+faca|Talher que corta
+colher|Talher da sopa
+copo|Recipiente para beber
+toalha|Seca depois do banho
+sabão|Lava com espuma
+escova|Usada nos dentes ou no cabelo
+pente|Ajeita o cabelo
+tesoura|Corta papel
+agulha|Usada para costurar
+balde|Recipiente com alça
+vassoura|Varre o chão
+fogão|Onde se cozinha
+geladeira|Mantém a comida fria
+telhado|Cobertura da casa
+escada|Tem degraus
+parede|Divisão de uma casa
+jardim|Lugar das flores
+cortina|Tecido na janela
+travesseiro|Apoio da cabeça na cama
+# --- escola e tecnologia ---
+livro|Tem páginas para ler
+caderno|Onde se escreve na escola
+lápis|Escreve e apaga
+caneta|Escreve com tinta
+borracha|Apaga o lápis
+régua|Mede e traça retas
+mochila|Bolsa das costas
+escola|Lugar de estudar
+professor|Ensina na sala de aula
+aluno|Estuda na escola
+mapa|Desenho de um lugar
+globo|Mapa em forma de bola
+quadro|Onde o professor escreve
+recreio|Intervalo das aulas
+prova|Teste da escola
+computador|Máquina com teclado e tela
+celular|Telefone que vai no bolso
+teclado|Tem as letras do computador
+tela|Onde aparece a imagem
+rádio|Toca música e notícias
+câmera|Tira fotos
+internet|Rede mundial de computadores
+robô|Máquina que imita pessoas
+bateria|Guarda energia do celular
+# --- corpo ---
+olho|Órgão da visão
+nariz|Órgão do olfato
+boca|Por onde se come
+orelha|Por onde se ouve
+dente|Mastiga a comida
+língua|Sente o sabor
+mão|Tem cinco dedos
+pé|Fica dentro do sapato
+perna|Serve para andar
+braço|Liga o ombro à mão
+cabeça|Parte de cima do corpo
+cabelo|Cresce na cabeça
+coração|Bombeia o sangue
+pulmão|Órgão da respiração
+osso|Forma o esqueleto
+joelho|Dobra a perna
+dedo|A mão tem cinco
+unha|Cresce na ponta do dedo
+barriga|Fica na frente do estômago
+ombro|Onde começa o braço
+sangue|Líquido vermelho das veias
+# --- natureza e lugares ---
+sol|Estrela do nosso sistema
+lua|Satélite da Terra
+estrela|Brilha no céu à noite
+céu|É azul de dia
+nuvem|Traz a chuva
+chuva|Água que cai do céu
+vento|Ar em movimento
+neve|Chuva branca e gelada
+gelo|Água congelada
+fogo|Queima e esquenta
+rio|Corre até o mar
+mar|Água salgada sem fim
+praia|Tem areia e ondas
+areia|Grãos da praia
+onda|Movimento do mar
+ilha|Terra cercada de água
+lago|Água parada cercada de terra
+montanha|Grande elevação de terra
+vulcão|Montanha que solta lava
+floresta|Muitas árvores juntas
+árvore|Tem tronco, galhos e folhas
+flor|Parte colorida da planta
+rosa|Flor com espinhos
+folha|Parte verde da planta
+raiz|Fica embaixo da terra
+semente|Vira planta
+pedra|Rocha pequena
+terra|Nosso planeta
+deserto|Lugar seco de areia
+arco-íris|Sete cores no céu
+trovão|Barulho da tempestade
+raio|Luz forte da tempestade
+planeta|Gira em volta do Sol
+cometa|Astro com cauda
+cidade|Lugar com muitas ruas e prédios
+rua|Por onde passam os carros
+praça|Lugar com bancos e árvores
+igreja|Templo religioso
+hospital|Onde se tratam os doentes
+mercado|Onde se compra comida
+banco|Guarda o dinheiro
+fazenda|Propriedade no campo
+ponte|Passa por cima do rio
+castelo|Morada do rei
+# --- transportes ---
+carro|Veículo de quatro rodas
+ônibus|Transporte coletivo das cidades
+trem|Anda sobre trilhos
+avião|Voa com asas
+barco|Navega na água
+navio|Barco grande
+bicicleta|Tem pedais e duas rodas
+moto|Veículo de duas rodas com motor
+caminhão|Leva cargas pesadas
+foguete|Vai para o espaço
+metrô|Trem que anda embaixo da terra
+roda|É redonda e gira
+pneu|Borracha da roda
+# --- profissões e pessoas ---
+médico|Cuida da saúde
+dentista|Cuida dos dentes
+bombeiro|Apaga incêndios
+policial|Cuida da segurança
+padeiro|Faz pão
+cozinheiro|Prepara a comida
+pintor|Pinta paredes ou quadros
+piloto|Conduz o avião
+pirata|Ladrão dos mares
+palhaço|Faz rir no circo
+mãe|Teve você
+pai|Marido da mãe
+avó|Mãe da mãe
+irmão|Filho dos mesmos pais
+bebê|Criança bem pequena
+amigo|Companheiro querido
+rei|Usa coroa e governa
+rainha|Esposa do rei
+príncipe|Filho do rei
+fada|Tem varinha mágica
+bruxa|Voa na vassoura
+dragão|Monstro que solta fogo
+saci|Personagem de uma perna só
+sereia|Metade mulher, metade peixe
+# --- esportes, música e festa ---
+bola|Redonda, usada no futebol
+gol|Alegria do futebol
+futebol|Esporte do Pelé
+vôlei|Esporte com rede e bola
+tênis|Esporte de raquete
+xadrez|Jogo de reis e peões
+dado|Cubo com pontos de 1 a 6
+pipa|Voa presa na linha
+boneca|Brinquedo em forma de gente
+balão|Enche de ar na festa
+festa|Comemoração com amigos
+presente|Ganha no aniversário
+música|Arte dos sons
+violão|Instrumento de seis cordas
+piano|Instrumento de teclas pretas e brancas
+tambor|Instrumento de percussão
+flauta|Instrumento de sopro
+apito|O juiz usa no jogo
+medalha|Prêmio do campeão
+time|Grupo de jogadores
+# --- roupas ---
+camisa|Roupa com botões
+calça|Roupa das pernas
+saia|Roupa feminina sem pernas
+sapato|Calçado
+meia|Vai no pé antes do sapato
+chapéu|Vai na cabeça para fazer sombra
+boné|Chapéu com aba na frente
+óculos|Ajudam a enxergar
+anel|Joia do dedo
+colar|Joia do pescoço
+luva|Roupa da mão
+casaco|Roupa de frio
+vestido|Roupa feminina inteira
+bolsa|Carrega objetos
+# --- cores, formas e números ---
+azul|Cor do céu
+verde|Cor da grama
+amarelo|Cor da banana
+vermelho|Cor do sangue
+preto|Cor da noite
+branco|Cor da neve
+roxo|Cor da uva
+rosa|Cor misturando vermelho e branco
+círculo|Forma redonda
+quadrado|Tem quatro lados iguais
+triângulo|Tem três lados
+um|Primeiro número
+dois|Um mais um
+três|Número de lados do triângulo
+dez|Número de dedos das mãos
+cem|Dez vezes dez
+# --- sentimentos e ações ---
+amor|Sentimento de quem ama
+medo|Sentimento diante do perigo
+alegria|Sentimento de quem está feliz
+saudade|Falta de quem está longe
+sono|Vontade de dormir
+fome|Vontade de comer
+sede|Vontade de beber
+paz|Contrário de guerra
+sorte|Contrário de azar
+correr|Andar bem rápido
+pular|Saltar
+nadar|Mover-se na água
+dormir|Descansar de olhos fechados
+cantar|Usar a voz para fazer música
+dançar|Mexer o corpo no ritmo
+ler|O que se faz com um livro
+rir|Reação a uma piada
+voar|O que o pássaro faz
+comer|O que se faz no almoço
+beber|O que se faz com a água
+sonho|Acontece enquanto dormimos
+tempo|Medido pelo relógio
+dia|Tem vinte e quatro horas
+noite|Quando a lua aparece
+ano|Tem doze meses
+mês|Dezembro é um
+semana|Tem sete dias
+hora|Tem sessenta minutos
+domingo|Último dia da semana
+verão|Estação mais quente
+inverno|Estação mais fria
+natal|Festa de dezembro com Papai Noel
+# --- países e Brasil ---
+brasil|País do samba e do futebol
+japão|País do sol nascente
+china|País da Grande Muralha
+itália|País da pizza
+frança|País da Torre Eiffel
+egito|País das pirâmides
+portugal|Descobriu o Brasil
+méxico|País dos tacos e mariachis
+peru|País de Machu Picchu
+chile|País longo e estreito da América do Sul
+cuba|Ilha caribenha de Havana
+índia|País do Taj Mahal
+rio|Cidade do Cristo Redentor
+bahia|Estado de Salvador
+pará|Estado de Belém
+samba|Ritmo do carnaval
+carnaval|Festa de fevereiro com desfiles
+amazonas|Maior rio do Brasil

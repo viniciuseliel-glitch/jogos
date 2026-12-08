@@ -1,0 +1,123 @@
+:root {
+  --bg1: #120a2b;
+  --bg2: #24104f;
+  --rosa: #ff4fa3;
+  --ciano: #29d8ff;
+  --amarelo: #ffd23f;
+  --verde: #3ff28d;
+  --texto: #f6f2ff;
+  --suave: rgba(246, 242, 255, .7);
+  --fraco: rgba(246, 242, 255, .45);
+  --vidro: rgba(255, 255, 255, .065);
+  --vidro2: rgba(255, 255, 255, .11);
+  --borda: rgba(255, 255, 255, .13);
+  --sombra: 0 18px 50px rgba(5, 0, 25, .45);
+  --fonte-titulo: 'Fredoka', 'Nunito', system-ui, sans-serif;
+  --fonte: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+body {
+  margin: 0; font-family: var(--fonte); color: var(--texto);
+  background: radial-gradient(1200px 800px at 20% 0%, #3b1680 0%, transparent 60%), linear-gradient(160deg, var(--bg2), var(--bg1) 70%);
+  background-color: var(--bg1); background-attachment: fixed; overflow-x: hidden; -webkit-tap-highlight-color: transparent;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+.fundo { position: fixed; inset: 0; overflow: hidden; z-index: 0; pointer-events: none; }
+.blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .4; animation: flutua 18s ease-in-out infinite alternate; }
+.b1 { width: 46vmax; height: 46vmax; background: #7b2ff7; left: -12vmax; top: -14vmax; }
+.b2 { width: 36vmax; height: 36vmax; background: #ff2e93; right: -10vmax; top: 30vh; animation-duration: 22s; opacity: .26; }
+.b3 { width: 34vmax; height: 34vmax; background: #00b3ff; left: 22vw; bottom: -18vmax; animation-duration: 26s; opacity: .24; }
+@keyframes flutua { from { transform: translate(0, 0) scale(1); } to { transform: translate(6vmax, -4vmax) scale(1.15); } }
+
+.pagina { position: relative; z-index: 1; width: min(760px, 100%); margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 16px 28px; }
+
+/* ---------- topo ---------- */
+.topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.marca { margin: 0; display: flex; align-items: center; gap: 10px; font-family: var(--fonte-titulo); font-weight: 600; font-size: 26px; letter-spacing: -.01em; }
+.marca b { font-weight: 700; background: linear-gradient(90deg, var(--rosa), var(--amarelo)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.marca-ic { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; background: linear-gradient(180deg, #ff7ac0, #ff3d96); box-shadow: 0 4px 0 #b51f66; font-size: 22px; }
+.pill { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 99px; background: var(--vidro); border: 1px solid var(--borda); font-weight: 800; font-size: 14px; white-space: nowrap; }
+.pill b { font-family: var(--fonte-titulo); font-size: 17px; }
+.ponto { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--fraco); }
+.pill.ok .ponto, .com-gente .ponto { background: var(--verde); box-shadow: 0 0 10px var(--verde); animation: pulsa 1.6s infinite; }
+@keyframes pulsa { 50% { opacity: .4; } }
+.intro { margin: 10px 0 16px; color: var(--suave); font-size: 15px; line-height: 1.45; }
+
+/* ---------- perfil ---------- */
+.perfil { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 16px; border-radius: 20px; background: var(--vidro); border: 1px solid var(--borda); }
+.perfil-av { flex: none; width: 52px; height: 52px; border-radius: 16px; border: 2px solid var(--borda); background: rgba(255, 255, 255, .08); font-size: 30px; padding: 0; transition: transform .15s, border-color .15s; }
+.perfil-av:hover, .perfil-av.aberto { border-color: var(--amarelo); transform: scale(1.05); }
+.perfil-nome { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.perfil-nome span { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--fraco); }
+.perfil-nome input { width: 100%; height: 40px; padding: 0 12px; border-radius: 12px; border: 2px solid transparent; background: rgba(10, 4, 30, .35); font-weight: 800; font-size: 17px; outline: none; transition: border-color .15s; }
+.perfil-nome input:focus { border-color: var(--ciano); }
+.perfil-nome input::placeholder { color: var(--fraco); }
+.avatares { width: 100%; display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+.avatares[hidden] { display: none; }
+.avatares button { aspect-ratio: 1; border-radius: 12px; border: 2px solid transparent; background: rgba(255, 255, 255, .06); font-size: 22px; padding: 0; transition: transform .12s; }
+.avatares button:hover { transform: scale(1.1); }
+.avatares button[aria-checked="true"] { border-color: var(--amarelo); background: rgba(255, 210, 63, .18); }
+
+/* ---------- jogos ---------- */
+.jogos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.jogo {
+  position: relative; display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 22px; color: inherit; text-decoration: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .035)); border: 1px solid var(--borda); box-shadow: var(--sombra);
+  overflow: hidden; transition: transform .18s, border-color .18s, box-shadow .18s; animation: entra .55s cubic-bezier(.2, 1.4, .4, 1) both; animation-delay: calc(var(--i) * 70ms);
+}
+.jogo::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--cor); }
+.jogo:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--cor) 60%, transparent); box-shadow: 0 18px 50px rgba(5, 0, 25, .55), 0 0 0 1px color-mix(in srgb, var(--cor) 30%, transparent); }
+.jogo:active { transform: scale(.98); }
+.jogo:focus-visible { outline: 3px solid var(--cor); outline-offset: 3px; }
+@keyframes entra { from { opacity: 0; transform: translateY(18px) scale(.97); } }
+.jogo-ic { flex: none; width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
+.jogo-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.jogo-tag { align-self: flex-start; padding: 2px 9px; border-radius: 99px; background: color-mix(in srgb, var(--cor) 22%, transparent); color: var(--cor); font-size: 11px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }
+.jogo-nome { font-family: var(--fonte-titulo); font-weight: 600; font-size: 20px; line-height: 1.15; }
+.jogo-desc { color: var(--suave); font-size: 13.5px; line-height: 1.35; }
+.jogo-on { display: flex; align-items: center; gap: 7px; margin-top: 5px; color: var(--fraco); font-size: 13px; font-weight: 800; min-height: 20px; }
+.com-gente .jogo-on { color: var(--verde); }
+.on-avs { font-size: 15px; letter-spacing: -3px; }
+.jogo-on.mudou { animation: pop .5s cubic-bezier(.2, 1.8, .4, 1); }
+@keyframes pop { 0% { transform: scale(.8); } 100% { transform: scale(1); } }
+.jogo-ir { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--cor); color: #1a0d3a; font-size: 15px; padding-left: 3px; box-shadow: 0 4px 14px color-mix(in srgb, var(--cor) 45%, transparent); transition: transform .18s; }
+.jogo:hover .jogo-ir { transform: scale(1.1); }
+.jogos .jogo:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* ---------- instalar ---------- */
+.btn-instalar { width: 100%; display: flex; align-items: center; gap: 14px; margin-top: 16px; padding: 12px 16px; border-radius: 18px; border: 1px dashed rgba(41, 216, 255, .5); background: rgba(41, 216, 255, .07); text-align: left; transition: background .15s; }
+.btn-instalar[hidden] { display: none; }
+.btn-instalar:hover { background: rgba(41, 216, 255, .14); }
+.btn-instalar .ic { font-size: 28px; }
+.btn-instalar b { display: block; font-family: var(--fonte-titulo); font-size: 18px; font-weight: 600; color: var(--ciano); }
+.btn-instalar small { display: block; margin-top: 2px; font-size: 13px; font-weight: 700; color: var(--suave); }
+.rodape { min-height: 20px; margin: 16px 0 0; text-align: center; color: var(--fraco); font-size: 13px; font-weight: 700; }
+
+.overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(10, 4, 30, .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+.overlay.on { opacity: 1; visibility: visible; }
+.cartao-instalar { width: min(380px, 100%); padding: 24px 22px 20px; border-radius: 26px; text-align: center; background: linear-gradient(180deg, #2c1561, #1a0d3a); border: 1px solid var(--borda); box-shadow: var(--sombra); }
+.cartao-instalar img { border-radius: 18px; }
+.cartao-instalar h2 { margin: 12px 0 14px; font-family: var(--fonte-titulo); font-size: 22px; }
+.cartao-instalar ol { margin: 0 0 18px; padding: 0; list-style: none; counter-reset: p; display: grid; gap: 10px; text-align: left; }
+.cartao-instalar li { counter-increment: p; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, .06); font-size: 15px; line-height: 1.35; color: var(--suave); }
+.cartao-instalar li b { color: #fff; }
+.cartao-instalar li::before { content: counter(p); flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--rosa); color: #fff; font-weight: 900; font-size: 14px; }
+.ico-ios { display: inline-block; vertical-align: -3px; color: var(--ciano); }
+.btn-ok { width: 100%; height: 48px; border: 0; border-radius: 14px; background: linear-gradient(180deg, #ff6fb5, #ff3d96); box-shadow: 0 4px 0 #b51f66; color: #fff; font-weight: 900; font-size: 16px; }
+
+@media (max-width: 640px) {
+  .jogos { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .marca { font-size: 22px; }
+  .marca-ic { width: 38px; height: 38px; font-size: 20px; }
+  .pill { height: 32px; padding: 0 11px; }
+  .jogo { padding: 14px; gap: 12px; }
+  .jogo-ic { width: 60px; height: 60px; border-radius: 15px; }
+  .jogo-nome { font-size: 19px; }
+  .jogo-ir { width: 36px; height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

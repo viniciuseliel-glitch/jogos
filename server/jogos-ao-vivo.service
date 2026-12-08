@@ -1,0 +1,24 @@
+[Unit]
+Description=Jogos ao Vivo - servidor único de todos os jogos (PeerJS)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jogosaovivo
+Group=jogosaovivo
+WorkingDirectory=/opt/jogos-ao-vivo
+Environment=PEER_ID=jogos-ao-vivo-srv-r7k2mz
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /opt/jogos-ao-vivo/server.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/opt/jogos-ao-vivo
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target
