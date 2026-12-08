@@ -1,7 +1,7 @@
 // Lua ao Vivo — conexão com o servidor, interface e "diretor" de câmera.
-import { Cena } from './cena.js?v=5';
+import { Cena } from './cena.js?v=6';
 import { sol, proximaVirada, DEPOSITOS } from './mundo.js?v=4';
-import { ROBOS, ESTRUTURAS, ENERGIA, MINERAIS, PESQUISAS, RECURSOS, A, ACOES } from './dados.js?v=4';
+import { ROBOS, ESTRUTURAS, ENERGIA, MINERAIS, PESQUISAS, RECURSOS, A, ACOES, MARCOS, custoPesquisa } from './dados.js?v=5';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -19,6 +19,7 @@ const E = {
   robos: new Map(), est: new Map(), resumo: null, diario: [], esp: [],
   seguido: Number(ler('lua_seguido')) || 0, auto: ler('lua_auto') !== '0', modo: 'seguir',
   tm: 0, tmEm: 0, conectado: false, pronto: false, emJogo: true,
+  hist: [], votos: {}, meuVoto: ler('lua_voto') || '',
 };
 
 // ---------------- qualidade gráfica ----------------
@@ -105,6 +106,9 @@ function receber(m) {
     case 'lua_d': return novoDiario(m.d);
     case 'lua_fx': return efeito(m.fx);
     case 'lua_v': E.esp = m.lista; $('#n-esp').textContent = m.lista.length; if (m.entrou) aviso('👋', `<b>${esc(m.entrou)}</b> chegou para assistir`, '', 3000); return;
+    case 'reacao': return reacaoNaTela(m.e, m.nome, m.id === E.eu);
+    case 'lua_votos': E.votos = m.v || {}; if (m.zerou) { E.meuVoto = ''; guardar('lua_voto', ''); } if (aba === 'pesq' && $('#gaveta').classList.contains('on')) renderGaveta(); return;
+    case 'lua_h': E.hist.push(m.p); if (aba === 'evol' && $('#gaveta').classList.contains('on')) renderGaveta(); return;
     case 'erro': return falhou(m.texto);
   }
 }
@@ -120,6 +124,10 @@ function bemvindo(m) {
   for (const r of L.robos) { E.robos.set(r.id, r); cena.setRobo(r); }
   cena.pos(L.rapido);
   E.diario = L.diario; E.resumo = L.resumo; E.esp = m.espectadores;
+  E.hist = L.hist || []; E.votos = L.votos || {};
+  if (E.meuVoto && !(L.resumo.opcoes || []).includes(E.meuVoto)) { E.meuVoto = ''; guardar('lua_voto', ''); }
+  const visto = Number(ler('lua_visto')) || 0; E.ultVisto = performance.now();
+  setTimeout(() => resumoAusencia(L, visto), 1200);
   $('#n-esp').textContent = E.esp.length;
   if (!E.robos.has(E.seguido)) E.seguido = L.robos[0]?.id;
   escolher(E.seguido, false);
@@ -148,8 +156,11 @@ function efeito(fx) {
   if (fx.tipo === 'descoberta') { const M = MINERAIS[fx.mineral]; aviso('💎', `<b>Descoberta: ${esc(M.nome)}</b> <code>${esc(M.formula)}</code><br>${esc(M.texto)}`, 'ouro', 9000); }
   if (fx.tipo === 'meteoro') aviso('☄️', 'Impacto de micrometeorito!', '', 3500);
   if (fx.tipo === 'lancamento') aviso('🚀', '<b>Lançamento!</b> Foguete partindo para a Terra.', 'ouro', 6000);
+  if (fx.tipo === 'tremor') { cena.sacudir(Math.min(1.4, fx.mag * 0.3)); if (navigator.vibrate) try { navigator.vibrate([90, 60, 140]); } catch {} }
+  if (fx.tipo === 'marco') { const M = MARCOS.find((x) => x.id === fx.id); if (M) { aviso('🏆', `<b>Marco alcançado: ${esc(M.nome)}</b><br>${esc(M.desc)}`, 'ouro', 9000); confete(); } }
+  if (fx.tipo === 'tempestade') { if (E.resumo) E.resumo.evento = fx.fase === 'fim' ? null : { tipo: 'tempestade', ini: fx.ini, fim: fx.fim }; hudEvento(); }
 }
-const IMPORTANTE = new Set(['🤖', '🏗️', '🚀', '📦', '🧪', '🔬', '🌅', '🌑', '🪫']);
+const IMPORTANTE = new Set(['🤖', '🏗️', '🚀', '📦', '🧪', '🔬', '🌅', '🌑', '🪫', '⚡', '〰️', '🌤️', '🗳️']);
 function novoDiario(d) {
   E.diario.push(d); if (E.diario.length > 120) E.diario.shift();
   if (IMPORTANTE.has(d.ic)) aviso(d.ic, esc(d.txt), d.ic === '🤖' || d.ic === '🏗️' ? 'verde' : '', 6000);
@@ -234,6 +245,7 @@ function hudResumo() {
   $('#p-robos').innerHTML = `🤖 <b>${E.robos.size}</b> robôs`;
   $('#p-energia').innerHTML = `⚡ <b>${R.energiaCap ? Math.round(R.energia / R.energiaCap * 100) : 0}%</b>`;
   $('#p-mapa').innerHTML = `🗺 <b>${String(R.explorado.toFixed(2)).replace('.', ',')}</b> km²`;
+  hudEvento();
   if ($('#gaveta').classList.contains('on')) renderGaveta();
 }
 
@@ -295,13 +307,15 @@ function renderGaveta() {
     const feitas = P.feitas.map((id) => PESQUISAS[id]).filter(Boolean);
     const niveis = Object.entries(P.niveis || {});
     const proximas = Object.entries(PESQUISAS).filter(([id, p]) => !p.repete && !P.feitas.includes(id) && id !== P.atual);
-    $('#pag-pesq').innerHTML = `
+    trocarHtml($('#pesq-voto'), htmlVotacao(R));
+    trocarHtml($('#pesq-resto'), `
       ${P.atual ? `<div class="pesq-atual"><b>🧠 ${esc(P.nome)}</b><small style="display:block;color:var(--fraco);margin-top:2px">${esc(PESQUISAS[P.atual].desc)}</small><div class="barra ouro"><i style="width:${Math.min(100, P.pontos / P.custo * 100)}%"></i></div><small class="mono" style="display:block;margin-top:6px;color:var(--fraco)">${P.pontos} / ${P.custo} pontos</small></div>` : ''}
       <h3>Concluídas (${feitas.length})</h3>
       <div class="pesq-lista">${feitas.map((p) => `<span>✔ ${esc(p.nome)}</span>`).join('') || '<p class="vazio">Nenhuma ainda.</p>'}</div>
       ${niveis.length ? `<h3>Melhorias</h3><div class="pesq-lista">${niveis.map(([id, n]) => `<span>${esc(PESQUISAS[id].nome)} · nível ${n}</span>`).join('')}</div>` : ''}
-      ${proximas.length ? `<h3>Ainda por descobrir</h3><div class="pesq-lista">${proximas.map(([, p]) => `<span class="prox">🔒 ${esc(p.nome)}</span>`).join('')}</div>` : ''}`;
-  } else if (aba === 'diario') renderDiario();
+      ${proximas.length ? `<h3>Ainda por descobrir</h3><div class="pesq-lista">${proximas.map(([, p]) => `<span class="prox">🔒 ${esc(p.nome)}</span>`).join('')}</div>` : ''}`);
+  } else if (aba === 'evol') renderEvolucao();
+  else if (aba === 'diario') renderDiario();
 }
 function renderDiario() {
   if (aba !== 'diario') return;
@@ -452,6 +466,229 @@ $('#ficha-est').addEventListener('click', (ev) => {
   if (b.dataset.robo) { const id = +b.dataset.robo; fecharFicha(); escolher(id, true); }
 });
 
+// só troca o HTML quando mudou (não perde toque/rolagem de botões)
+function trocarHtml(el, html) { if (el && el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } }
+const quando = (dt) => dt < 90 ? 'agora há pouco' : dt < 3600 ? `há ${Math.round(dt / 60)} min` : dt < 86400 ? `há ${Math.round(dt / 3600)} h` : `há ${Math.round(dt / 86400)} ${Math.round(dt / 86400) === 1 ? 'dia' : 'dias'}`;
+const duracao = (dt) => dt < 3600 ? `${Math.max(1, Math.round(dt / 60))} min` : dt < 86400 ? `${Math.floor(dt / 3600)} h${Math.round(dt % 3600 / 60) ? ` ${Math.round(dt % 3600 / 60)} min` : ''}` : `${Math.floor(dt / 86400)} d ${Math.floor(dt % 86400 / 3600)} h`;
+
+// ---------------- votação da próxima pesquisa ----------------
+function htmlVotacao(R) {
+  const ops = R.opcoes || [];
+  if (ops.length < 2) return '';
+  const total = Object.values(E.votos).reduce((a, b) => a + b, 0);
+  const nivel = (id) => (R.pesquisa.niveis?.[id] || 0) + (id === R.pesquisa.atual ? 1 : 0);
+  return `<div class="votacao">
+    <div class="voto-cab"><b>🗳️ Você escolhe a próxima pesquisa</b><small>Quando a pesquisa atual terminar, a IA começa a mais votada por quem está assistindo agora.${total ? ` ${total} ${total === 1 ? 'voto' : 'votos'} até agora.` : ''}</small></div>
+    <div class="voto-ops">${ops.map((id) => {
+      const P = PESQUISAS[id], n = E.votos[id] || 0, pct = total ? n / total : 0, meu = E.meuVoto === id;
+      return `<button type="button" class="voto${meu ? ' meu' : ''}" data-voto="${id}" aria-pressed="${meu}">
+        <span class="voto-txt"><b>${esc(P.nome)}${P.repete ? ` ${nivel(id) + 1}` : ''}</b><small>${esc(P.desc)}</small></span>
+        <span class="voto-n mono">${n}</span>
+        <i class="voto-barra" style="width:${Math.round(pct * 100)}%"></i>
+      </button>`;
+    }).join('')}</div>
+  </div>`;
+}
+$('#pag-pesq').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-voto]'); if (!b) return;
+  const id = b.dataset.voto;
+  if (E.meuVoto === id) return;
+  E.meuVoto = id; guardar('lua_voto', id);
+  enviar({ t: 'votar', p: id });
+  renderGaveta();
+  aviso('🗳️', `Seu voto: <b>${esc(PESQUISAS[id].nome)}</b>. Dá para mudar até a pesquisa atual acabar.`, '', 3500);
+});
+
+// ---------------- evolução: gráficos e marcos ----------------
+const SERIES = [
+  { k: 1, nome: 'Robôs', un: '', fmt: (v) => String(Math.round(v)) },
+  { k: 2, nome: 'Construções prontas', un: '', fmt: (v) => String(Math.round(v)) },
+  { k: 3, nome: 'Área mapeada', un: ' km²', fmt: (v) => nf(v, v < 10 ? 2 : 1) },
+  { k: 5, nome: 'Energia que dá para guardar', un: ' kWh', fmt: (v) => Math.round(v).toLocaleString('pt-BR') },
+  { k: 7, nome: 'Pesquisas concluídas', un: '', fmt: (v) => String(Math.round(v)) },
+  { k: 4, nome: 'Materiais descobertos', un: '', fmt: (v) => String(Math.round(v)) },
+];
+const W_G = 320, H_G = 96, PAD_G = { e: 30, d: 8, c: 8, b: 18 };
+let pontosEvol = [];
+function pontoAgora() {
+  const R = E.resumo || {};
+  const P = R.pesquisa || {};
+  return [Math.round(tmAgora()), E.robos.size, [...E.est.values()].filter((e) => e.pronta).length, R.explorado || 0, R.minerais?.length || 0, R.energiaCap || 0, R.stats?.km || 0, (P.feitas?.length || 0) + Object.values(P.niveis || {}).reduce((a, b) => a + b, 0)];
+}
+function escalaY(max) { const passos = [1, 2, 2.5, 5, 10]; const bruto = max / 3; const pot = Math.pow(10, Math.floor(Math.log10(bruto || 1))); const p = passos.find((x) => x * pot >= bruto) * pot; return { passo: p, topo: Math.max(p, Math.ceil(max / p) * p) }; }
+function grafico(S, pts) {
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0] || t0 + 1;
+  const max = Math.max(...pts.map((p) => p[S.k]));
+  const { passo, topo } = escalaY(max || 1);
+  const X = (t) => PAD_G.e + (t - t0) / Math.max(1, t1 - t0) * (W_G - PAD_G.e - PAD_G.d);
+  const Y = (v) => PAD_G.c + (1 - v / topo) * (H_G - PAD_G.c - PAD_G.b);
+  const linha = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[S.k]).toFixed(1)}`).join('');
+  const area = `${linha}L${X(t1).toFixed(1)} ${Y(0)}L${X(t0).toFixed(1)} ${Y(0)}Z`;
+  let grade = '';
+  for (let v = 0; v <= topo + 1e-9; v += passo) grade += `<line x1="${PAD_G.e}" x2="${W_G - PAD_G.d}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text x="${PAD_G.e - 6}" y="${(Y(v) + 3.5).toFixed(1)}" text-anchor="end">${passo >= 1 ? Math.round(v).toLocaleString('pt-BR') : nf(v, passo >= 0.1 ? 1 : 2)}</text>`;
+  const ult = pts[pts.length - 1];
+  return `<figure class="graf" data-k="${S.k}">
+    <figcaption><span>${S.nome}</span><b class="mono">${S.fmt(ult[S.k])}<em>${S.un}</em></b></figcaption>
+    <svg viewBox="0 0 ${W_G} ${H_G}" role="img" aria-label="${S.nome}: de ${S.fmt(pts[0][S.k])} para ${S.fmt(ult[S.k])}${S.un}">
+      <g class="g-grade">${grade}</g>
+      <text class="g-x" x="${PAD_G.e}" y="${H_G - 4}">início</text><text class="g-x" x="${W_G - PAD_G.d}" y="${H_G - 4}" text-anchor="end">agora</text>
+      <path class="g-area" d="${area}"/><path class="g-linha" d="${linha}"/>
+      <circle class="g-ult" cx="${X(ult[0]).toFixed(1)}" cy="${Y(ult[S.k]).toFixed(1)}" r="4"/>
+      <g class="g-mira" style="display:none"><line y1="${PAD_G.c}" y2="${H_G - PAD_G.b}"/><circle r="4"/></g>
+    </svg>
+    <div class="g-dica" hidden></div>
+  </figure>`;
+}
+let chaveEvol = '';
+function renderEvolucao() {
+  const R = E.resumo; if (!R) return;
+  const chave = E.hist.length + ':' + Object.keys(R.marcos || {}).length;
+  if (chave === chaveEvol && $('#pag-evol').childElementCount) return;
+  chaveEvol = chave;
+  pontosEvol = [...E.hist, pontoAgora()];
+  const t = tmAgora(), M = R.marcos || {};
+  const feitos = MARCOS.filter((m) => M[m.id]).sort((a, b) => M[b.id] - M[a.id]);
+  const faltam = MARCOS.filter((m) => !M[m.id]);
+  $('#pag-evol').innerHTML = `
+    <h3>Como a colônia cresceu</h3>
+    ${pontosEvol.length >= 2 ? `<div class="grafs">${SERIES.map((S) => grafico(S, pontosEvol)).join('')}</div>
+    <details class="tabela-evol"><summary>Ver em tabela</summary><table><thead><tr><th>Quando</th>${SERIES.map((S) => `<th>${S.nome}</th>`).join('')}</tr></thead><tbody>${pontosEvol.filter((_, i, a) => a.length <= 12 || i % Math.ceil(a.length / 12) === 0 || i === a.length - 1).reverse().map((p) => `<tr><td>${quando(t - p[0])}</td>${SERIES.map((S) => `<td>${S.fmt(p[S.k])}</td>`).join('')}</tr>`).join('')}</tbody></table></details>` : '<p class="vazio">O primeiro ponto do gráfico aparece em alguns minutos.</p>'}
+    <h3>Marcos (${feitos.length} de ${MARCOS.length})</h3>
+    <div class="marcos">${feitos.map((m) => `<div class="marco"><span class="m-ic">${m.ic}</span><div><b>${esc(m.nome)}</b><small>${esc(m.desc)}</small><em>${quando(t - M[m.id])}</em></div></div>`).join('')}${faltam.map((m) => `<div class="marco trancado"><span class="m-ic">🔒</span><div><b>${esc(m.nome)}</b><small>${esc(m.desc)}</small></div></div>`).join('')}</div>`;
+}
+// passar o dedo/mouse no gráfico mostra o valor naquele momento
+$('#pag-evol').addEventListener('pointermove', (ev) => {
+  const f = ev.target.closest('.graf'); if (!f || pontosEvol.length < 2) return;
+  const svg = f.querySelector('svg'), box = svg.getBoundingClientRect();
+  const S = SERIES.find((x) => x.k === +f.dataset.k);
+  const x = (ev.clientX - box.left) / box.width * W_G;
+  const t0 = pontosEvol[0][0], t1 = pontosEvol[pontosEvol.length - 1][0];
+  const tAlvo = t0 + Math.max(0, Math.min(1, (x - PAD_G.e) / (W_G - PAD_G.e - PAD_G.d))) * (t1 - t0);
+  let p = pontosEvol[0]; for (const q of pontosEvol) if (Math.abs(q[0] - tAlvo) < Math.abs(p[0] - tAlvo)) p = q;
+  const max = Math.max(...pontosEvol.map((q) => q[S.k])), { topo } = escalaY(max || 1);
+  const px = PAD_G.e + (p[0] - t0) / Math.max(1, t1 - t0) * (W_G - PAD_G.e - PAD_G.d), py = PAD_G.c + (1 - p[S.k] / topo) * (H_G - PAD_G.c - PAD_G.b);
+  const mira = f.querySelector('.g-mira'); mira.style.display = '';
+  mira.querySelector('line').setAttribute('x1', px); mira.querySelector('line').setAttribute('x2', px);
+  mira.querySelector('circle').setAttribute('cx', px); mira.querySelector('circle').setAttribute('cy', py);
+  const d = f.querySelector('.g-dica'); d.hidden = false;
+  d.innerHTML = `<b>${S.fmt(p[S.k])}${S.un}</b> ${quando(tmAgora() - p[0])}`;
+  d.style.left = Math.max(0, Math.min(box.width - 120, px / W_G * box.width - 60)) + 'px';
+});
+$('#pag-evol').addEventListener('pointerout', (ev) => {
+  const f = ev.target.closest('.graf'); if (!f || f.contains(ev.relatedTarget)) return;
+  f.querySelector('.g-mira').style.display = 'none'; f.querySelector('.g-dica').hidden = true;
+});
+
+// ---------------- tempestade solar e outros eventos ----------------
+function hudEvento() {
+  const v = E.resumo?.evento, el = $('#evento');
+  document.body.classList.toggle('tempestade', !!v && tmAgora() >= v.ini);
+  if (!v) { el.classList.remove('on'); return; }
+  const t = tmAgora();
+  const txt = t < v.ini ? `⚠️ <b>Explosão solar!</b> As partículas chegam em <b class="mono">${formatarT(v.ini - t).replace(/^0:/, '')}</b>` : `⚡ <b>Tempestade solar</b> · robôs em modo seguro · <b class="mono">${formatarT(Math.max(0, v.fim - t)).replace(/^0:/, '')}</b>`;
+  el.innerHTML = txt; el.classList.add('on');
+}
+function confete() {
+  const box = document.createElement('div'); box.className = 'confete';
+  const cores = ['#ffcf6b', '#5fd4ff', '#3ff28d', '#ff8a5c', '#c59bff', '#ffffff'];
+  for (let i = 0; i < 70; i++) {
+    const p = document.createElement('i');
+    p.style.cssText = `left:${Math.random() * 100}%;background:${cores[i % cores.length]};animation-delay:${Math.random() * 0.6}s;animation-duration:${2.2 + Math.random() * 1.8}s;--gx:${(Math.random() - 0.5) * 160}px;--gr:${Math.random() * 900 - 450}deg;width:${5 + Math.random() * 5}px;height:${8 + Math.random() * 8}px`;
+    box.appendChild(p);
+  }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 4800);
+}
+
+// ---------------- reações de quem assiste ----------------
+const REACOES = ['👏', '😮', '❤️', '🚀', '🤖', '🌕'];
+const painelReacao = $('#reacoes');
+painelReacao.innerHTML = REACOES.map((e) => `<button type="button" data-r="${e}" aria-label="Reagir com ${e}">${e}</button>`).join('');
+$('#btn-reagir').onclick = (ev) => { ev.stopPropagation(); const v = !painelReacao.classList.contains('on'); painelReacao.classList.toggle('on', v); $('#btn-reagir').setAttribute('aria-expanded', v); };
+painelReacao.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-r]'); if (!b) return;
+  const agora = performance.now(); if (agora - (E.ultReacao || 0) < 650) return; E.ultReacao = agora;
+  enviar({ t: 'reacao', e: b.dataset.r });
+  if (!E.conectado) reacaoNaTela(b.dataset.r, '', true);
+});
+document.addEventListener('pointerdown', (ev) => { if (painelReacao.classList.contains('on') && !painelReacao.contains(ev.target) && ev.target !== $('#btn-reagir') && !$('#btn-reagir').contains(ev.target)) { painelReacao.classList.remove('on'); $('#btn-reagir').setAttribute('aria-expanded', 'false'); } });
+function reacaoNaTela(e, nome, minha) {
+  const box = $('#voando');
+  if (box.childElementCount > 24) box.firstChild.remove();
+  const d = document.createElement('div'); d.className = 'voa' + (minha ? ' minha' : '');
+  d.style.setProperty('--x', `${Math.round((Math.random() - 0.5) * 70)}px`);
+  d.style.setProperty('--d', `${3.2 + Math.random() * 1.4}s`);
+  d.innerHTML = `<span>${esc(e)}</span>${nome && !minha ? `<small>${esc(nome)}</small>` : ''}`;
+  box.appendChild(d); setTimeout(() => d.remove(), 5000);
+}
+
+// ---------------- foto da câmera ----------------
+async function tirarFoto() {
+  if (!cena) return;
+  const flash = $('#flash'); flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on');
+  cena.quadro(E.resumo); // desenha agora e copia antes do navegador limpar a tela
+  const src = cena.canvas;
+  const w = src.width, h = src.height;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.drawImage(src, 0, 0);
+  const k = w / src.clientWidth, S = sol(tmAgora()), r = E.robos.get(E.seguido);
+  const grad = g.createLinearGradient(0, h - 90 * k, 0, h); grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(0,0,0,.6)');
+  g.fillStyle = grad; g.fillRect(0, h - 90 * k, w, 90 * k);
+  g.fillStyle = '#fff'; g.font = `700 ${18 * k}px "Space Grotesk", sans-serif`; g.textBaseline = 'alphabetic';
+  g.fillText('🌕 Lua ao Vivo', 16 * k, h - 38 * k);
+  g.fillStyle = 'rgba(255,255,255,.8)'; g.font = `600 ${12.5 * k}px Inter, sans-serif`;
+  g.fillText(`${S.dia ? `Dia lunar ${S.diaN}` : 'Noite lunar'} · ${E.modo === 'robo' && r ? `câmera de ${r.nome}` : r ? `seguindo ${r.nome}` : 'colônia'} · ${E.robos.size} robôs`, 16 * k, h - 18 * k);
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
+  if (!blob) return aviso('📸', 'Não consegui salvar a foto neste aparelho.', '', 3000);
+  const arq = new File([blob], `lua-ao-vivo-${Date.now()}.jpg`, { type: 'image/jpeg' });
+  if (navigator.canShare?.({ files: [arq] }) && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ files: [arq], title: 'Lua ao Vivo', text: 'Olha a colônia na Lua agora!' }); return; } catch (e) { if (e?.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = arq.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  aviso('📸', 'Foto salva!', '', 2500);
+}
+$('#btn-foto').onclick = tirarFoto;
+
+// ---------------- enquanto você esteve fora ----------------
+function resumoAusencia(L, visto) {
+  const agora = L.t;
+  if (!visto || visto > agora || agora - visto < 900) return;
+  const ev = E.diario.filter((d) => d.t > visto);
+  if (!ev.length) return;
+  const conta = (ics) => ev.filter((d) => ics.includes(d.ic)).length;
+  const h0 = [...E.hist].reverse().find((p) => p[0] <= visto && visto - p[0] < 1800); // só serve um ponto bem perto de quando a pessoa saiu
+  const ag = pontoAgora();
+  const itens = [
+    ['🤖', 'robôs novos', h0 ? Math.max(0, ag[1] - h0[1]) : conta(['🤖'])],
+    ['🏗️', 'construções prontas', h0 ? Math.max(0, ag[2] - h0[2]) : conta(['🏗️'])],
+    ['💎', 'descobertas', conta(['💎'])],
+    ['🧪', 'pesquisas', conta(['🧪', '📈'])],
+    ['🚀', 'foguetes', conta(['🚀'])],
+    ['🗺️', 'km² mapeados', h0 ? nf(Math.max(0, ag[3] - h0[3]), 2) : 0],
+  ].filter((x) => x[2] && x[2] !== '0,00');
+  // destaques: no máximo 2 de cada tipo, para não virar uma lista só de foguetes
+  const porIc = {}, destaques = [];
+  for (const d of ev.slice().reverse()) {
+    if (!['🏆', '💎', '🤖', '🚀', '⚡', '〰️', '🧪', '📦'].includes(d.ic) || (porIc[d.ic] = (porIc[d.ic] || 0) + 1) > 2) continue;
+    destaques.push(d); if (destaques.length >= 5) break;
+  }
+  if (!itens.length && !destaques.length) return;
+  const m = $('#ausencia');
+  m.innerHTML = `<div class="aus-cartao" role="dialog" aria-modal="true" aria-labelledby="aus-tit">
+    <small class="aus-pre">Bem-vindo de volta 👋</small>
+    <h2 id="aus-tit">Enquanto você esteve fora <span>(${duracao(agora - visto)})</span></h2>
+    ${itens.length ? `<div class="aus-num">${itens.map(([ic, txt, n]) => `<div><span>${ic}</span><b class="mono">+${n}</b><small>${txt}</small></div>`).join('')}</div>` : ''}
+    ${destaques.length ? `<ol class="aus-lista">${destaques.map((d) => `<li><span>${d.ic}</span><p>${esc(d.txt)}<small>${quando(agora - d.t)}</small></p></li>`).join('')}</ol>` : ''}
+    <button type="button" class="aus-ok" id="aus-ok">Continuar assistindo</button>
+  </div>`;
+  m.classList.add('on');
+  const fechar = () => m.classList.remove('on');
+  $('#aus-ok').onclick = fechar;
+  m.onclick = (ev) => { if (ev.target === m) fechar(); };
+  $('#aus-ok').focus({ preventScroll: true });
+}
+
 // ---------------- avisos ----------------
 function aviso(ic, html, cls = '', ms = 5000) {
   const box = $('#avisos');
@@ -542,7 +779,7 @@ function diretor() {
     const ac = ACOES[atual.acao ?? 0];
     const close = ['minerar', 'amostra', 'construir', 'reparar'].includes(ac);
     E.ultimoModo = agora;
-    const quer = close && E.modo === 'seguir' && Math.random() < 0.55 ? 'robo' : 'seguir';
+    const quer = close && E.modo === 'seguir' && Math.random() < 0.55 ? 'robo' : E.modo === 'seguir' && !close && Math.random() < 0.3 ? 'cinema' : 'seguir';
     if (quer !== E.modo) setModo(quer, false);
   }
 }
@@ -572,7 +809,7 @@ document.querySelectorAll('.seg button').forEach((b) => b.onclick = () => {
   if (innerWidth < 820) setTimeout(() => abrirCameras(false), 350);
 });
 // toque fora do menu aberto (no celular) fecha
-document.addEventListener('pointerdown', (ev) => { if (innerWidth < 820 && camAberta() && !camNav.contains(ev.target)) abrirCameras(false); });
+document.addEventListener('pointerdown', (ev) => { if (innerWidth < 820 && camAberta() && !ev.target.closest?.('.seg, .btn-auto')) abrirCameras(false); });
 // cartão do robô: minimizar / expandir
 const cartao = $('#cartao-robo');
 function minimizarCartao(v) {
@@ -604,7 +841,7 @@ document.querySelectorAll('.abas button').forEach((b) => b.onclick = () => {
   renderGaveta();
 });
 $('#btn-esp').onclick = () => aviso('👁', E.esp.length > 1 ? `Assistindo agora: ${E.esp.map((p) => `${esc(p.avatar)} ${esc(p.nome)}`).join(', ')}` : 'Só você assistindo agora. Chame alguém! 🌕', '', 5000);
-if (params.get('srv')) window.__luaTeste = { E, abrirFicha, fecharFicha, cena: () => cena }; // só no servidor de teste
+if (params.get('srv')) window.__luaTeste = { E, abrirFicha, fecharFicha, receber, cena: () => cena }; // só no servidor de teste
 if (params.get('srv')) $('#lnk-menu').href = '../?srv=' + encodeURIComponent(SERVIDOR);
 $('#btn-auto').setAttribute('aria-pressed', E.auto); camNav.classList.toggle('auto', E.auto);
 
@@ -617,7 +854,8 @@ function laco() {
   const foco = cena.quadro(E.resumo);
   atualizarRotulos(foco);
   const agora = performance.now();
-  if (agora - ultHud > 250) { ultHud = agora; hudRobo(); hudFaixa(); diretor(); renderFicha(); }
+  if (agora - ultHud > 250) { ultHud = agora; hudRobo(); hudFaixa(); diretor(); renderFicha(); if (E.resumo?.evento) hudEvento(); }
+  if (E.pronto && agora - (E.ultVisto || 0) > 15000 && !document.hidden) { E.ultVisto = agora; guardar('lua_visto', Math.round(tmAgora())); }
 }
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !E.conectado) { tentativas = 0; abrindo = false; conectar(); } });

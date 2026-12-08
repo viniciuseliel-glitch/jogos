@@ -8,7 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { criarMundo, sol, TERRA_DIR, DEPOSITOS, smoothstep } from './mundo.js?v=4';
 import { iniciarModelos, criarRobo, criarEstrutura, MAT, TEX, geoPedra } from './modelos.js?v=4';
-import { ESTRUTURAS, A, MINERAIS } from './dados.js?v=4';
+import { ESTRUTURAS, A, MINERAIS } from './dados.js?v=5';
 
 const CH = 160;                  // lado de um pedaço de terreno
 const V3 = THREE.Vector3;
@@ -789,6 +789,7 @@ export class Cena {
       this.efeitos.push({ obj: g, vida: 160, max: 160, tipo: 'capsula', x: e.x, z: e.z, chama });
     }
   }
+  sacudir(f) { this.tremor = Math.max(this.tremor || 0, f); }
   atualizarEfeitos(dt) {
     for (let i = this.efeitos.length - 1; i >= 0; i--) {
       const f = this.efeitos[i];
@@ -974,6 +975,7 @@ export class Cena {
   }
 
   setModo(m) {
+    if (m === 'cinema' && this.modo !== 'cinema') { this.cam.cine = 0; this.cam.cineYaw0 = Math.random() * Math.PI * 2; this.cam.cineNovo = true; }
     this.modo = m;
     this.camera.fov = m === 'robo' ? 68 : 55; this.camera.updateProjectionMatrix();
     this.cam.olharX = this.cam.olharY = 0;
@@ -985,7 +987,7 @@ export class Cena {
     if (r) this.cam.mapa.set(r.x, 0, r.z);
     this.cam.mapaSolto = false;
   }
-  seguir(id) { this.alvo = id; this.cam.mexeu = 0; if (this.modo === 'mapa') this.centralizarMapa(); }
+  seguir(id) { this.alvo = id; this.cam.mexeu = 0; if (this.modo === 'mapa') this.centralizarMapa(); if (this.modo === 'cinema') { this.cam.cine = 0; this.cam.cineNovo = true; } }
 
   atualizarCamera(dt) {
     const C_ = this.cam, cam = this.camera, M = this.mundo;
@@ -1012,6 +1014,18 @@ export class Cena {
       const bal = r.acao === A.andar ? Math.sin(performance.now() * 0.02) * 0.004 : 0;
       cam.lookAt(olho.x + dir.x, olho.y + dir.y + bal, olho.z + dir.z);
       foco = olho;
+    } else if (this.modo === 'cinema') {
+      // câmera de cinema: voa devagar em volta do robô, subindo e descendo, sempre olhando para ele
+      C_.cine = (C_.cine || 0) + dt;
+      const t = C_.cine, k = (r.m.escala || 1) * (C_.dist / 9);
+      const raio = (16 + Math.sin(t * 0.05) * 7) * k;
+      const yaw = (C_.cineYaw0 || 0) + t * 0.07;
+      const alvo = new V3(r.x, r.y + 1.1 * (r.m.escala || 1), r.z);
+      const pos = new V3(alvo.x + Math.sin(yaw) * raio, 0, alvo.z + Math.cos(yaw) * raio);
+      pos.y = Math.max(M.alt(pos.x, pos.z) + 0.9, alvo.y + (0.6 + (Math.sin(t * 0.031) + 1) * 3.2) * k);
+      if (!this.camIniciada || C_.cineNovo) { cam.position.copy(pos); this.camIniciada = true; C_.cineNovo = false; }
+      cam.position.lerp(pos, Math.min(1, dt * 1.2)); cam.lookAt(alvo);
+      foco = alvo;
     } else {
       const solto = performance.now() - C_.mexeu < 6000;
       const atras = r.ang + Math.PI;

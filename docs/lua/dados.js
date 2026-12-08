@@ -113,3 +113,34 @@ export const custoPesquisa = (id, nivel) => Math.round(PESQUISAS[id].custo * (PE
 // Ações (o site anima o robô conforme a ação)
 export const ACOES = ['parado', 'andar', 'minerar', 'construir', 'recarregar', 'descarregar', 'pegar', 'amostra', 'escanear', 'hibernar', 'reparar', 'voar'];
 export const A = Object.fromEntries(ACOES.map((a, i) => [a, i]));
+
+// Marcos da colônia (conquistas). A simulação marca a hora em que cada um aconteceu.
+export const MARCOS = [
+  { id: 'painel', ic: '☀️', nome: 'Primeira luz', desc: 'O primeiro painel solar feito na Lua começou a gerar energia.' },
+  { id: 'lab', ic: '🔬', nome: 'Ciência lunar', desc: 'O laboratório ficou pronto para analisar amostras.' },
+  { id: 'descoberta', ic: '💎', nome: 'Primeira descoberta', desc: 'Um mineral novo foi identificado no laboratório.' },
+  { id: 'noite', ic: '🌑', nome: 'Sobreviveu à noite', desc: 'A colônia atravessou a primeira noite lunar a -170 °C.' },
+  { id: 'robo1', ic: '🤖', nome: 'Família robô', desc: 'A fábrica montou o primeiro robô feito na Lua.' },
+  { id: 'robos5', ic: '👥', nome: 'Equipe', desc: '5 robôs trabalhando juntos.' },
+  { id: 'robos10', ic: '🛠️', nome: 'Esquadrão', desc: '10 robôs na colônia.' },
+  { id: 'robos20', ic: '🏙️', nome: 'Multidão de metal', desc: '20 robôs na colônia.' },
+  { id: 'est25', ic: '🏗️', nome: 'Vila', desc: '25 construções prontas.' },
+  { id: 'est50', ic: '🏘️', nome: 'Base de verdade', desc: '50 construções prontas.' },
+  { id: 'est100', ic: '🌆', nome: 'Cidade', desc: '100 construções prontas.' },
+  { id: 'est200', ic: '🌃', nome: 'Metrópole lunar', desc: '200 construções prontas.' },
+  { id: 'km1', ic: '🗺️', nome: 'Cartógrafo', desc: '1 km² da Lua mapeado.' },
+  { id: 'km10', ic: '🧭', nome: 'Desbravador', desc: '10 km² mapeados.' },
+  { id: 'km50', ic: '🌍', nome: 'Mapa enorme', desc: '50 km² mapeados.' },
+  { id: 'km200', ic: '🛰️', nome: 'Atlas lunar', desc: '200 km² mapeados.' },
+  { id: 'rodados100', ic: '🛞', nome: '100 km rodados', desc: 'Os robôs somaram 100 km andando pela Lua.' },
+  { id: 'gelo', ic: '🧊', nome: 'Água na Lua', desc: 'O primeiro extrator começou a derreter gelo.' },
+  { id: 'estufa', ic: '🌱', nome: 'Jardim lunar', desc: 'Plantas crescendo dentro da primeira estufa.' },
+  { id: 'reator', ic: '☢️', nome: 'Energia sem fim', desc: 'O reator a tório gera energia dia e noite.' },
+  { id: 'posto', ic: '🚩', nome: 'Além do horizonte', desc: 'Primeiro posto avançado longe da base.' },
+  { id: 'longe', ic: '🔭', nome: 'Muito longe de casa', desc: 'Um posto avançado a mais de 2 km da base.' },
+  { id: 'foguete1', ic: '🚀', nome: 'Rumo à Terra', desc: 'O primeiro foguete com hélio-3 partiu para a Terra.' },
+  { id: 'foguete10', ic: '🌠', nome: 'Rota comercial', desc: '10 foguetes lançados.' },
+  { id: 'habitat', ic: '🏠', nome: 'Casa para humanos', desc: 'O primeiro módulo habitacional está pronto.' },
+  { id: 'tempestade', ic: '⚡', nome: 'Resistiu à tempestade', desc: 'A colônia passou por uma tempestade solar.' },
+  { id: 'minerais', ic: '🏅', nome: 'Geólogo completo', desc: 'Todos os minerais conhecidos foram descobertos.' },
+];

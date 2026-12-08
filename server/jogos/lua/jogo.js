@@ -20,7 +20,16 @@ export class Sala {
     this.sujos = { robos: new Set(), est: new Set(), dep: new Map(), expl: [] };
     let salvo = null;
     try { salvo = JSON.parse(fs.readFileSync(ARQ, 'utf8')); } catch {}
+    this.votos = new Map(); // id do espectador -> pesquisa escolhida
     this.c = new Colonia(salvo, { ouvir: (t, d) => this.ouvir(t, d) });
+    // a próxima pesquisa é a mais votada por quem está assistindo (sem votos, a IA decide)
+    this.c.votoPublico = (ops) => {
+      const n = this.contarVotos();
+      let melhor = null;
+      for (const id of ops) if ((n[id] || 0) > 0 && (!melhor || n[id] > melhor.n)) melhor = { id, n: n[id] };
+      if (this.votos.size) { this.votos.clear(); this.transmitir({ t: 'lua_votos', v: {}, zerou: 1 }); }
+      return melhor;
+    };
     if (salvo?.salvoEm) {
       const falta = Math.min(MAX_RECUPERAR, (Date.now() - salvo.salvoEm) / 1000);
       if (falta > 5) {
@@ -64,6 +73,7 @@ export class Sala {
       case 'diario': this.transmitir({ t: 'lua_d', d }); break;
       case 'descoberta': case 'nasceu': this.transmitir({ t: 'lua_fx', fx: { tipo, ...d } }); break;
       case 'fx': this.transmitir({ t: 'lua_fx', fx: d }); break;
+      case 'hist': this.transmitir({ t: 'lua_h', p: d }); break;
     }
   }
 
@@ -77,6 +87,8 @@ export class Sala {
     this.sujos = { robos: new Set(), est: new Set(), dep: new Map(), expl: [] };
     if (Object.keys(msg).length > 1) this.transmitir(msg);
   }
+
+  contarVotos() { const n = {}; for (const id of this.votos.values()) n[id] = (n[id] || 0) + 1; return n; }
 
   // ---------- espectadores ----------
   online() { return [...this.jogadores.values()]; }
@@ -93,6 +105,7 @@ export class Sala {
     // o estado completo vai em partes para nenhuma mensagem ficar grande demais
     const ini = this.c.inicial();
     const { est, expl, ...resto } = ini;
+    resto.votos = this.contarVotos();
     cliente.enviar({ t: 'bemvindo', voce: p.id, lua: resto, espectadores: this.lista() });
     for (let i = 0; i < est.length; i += 80) cliente.enviar({ t: 'lua_ini_est', est: est.slice(i, i + 80) });
     const ks = Object.entries(expl);
@@ -113,7 +126,14 @@ export class Sala {
       const agora = Date.now();
       if (agora - (p.ultReacao || 0) < 600) return;
       p.ultReacao = agora;
-      this.transmitir({ t: 'reacao', id: p.id, e: msg.e });
+      this.transmitir({ t: 'reacao', id: p.id, e: msg.e, nome: p.nome });
+    } else if (msg.t === 'votar' && typeof msg.p === 'string') {
+      const agora = Date.now();
+      if (agora - (p.ultVoto || 0) < 1500) return;
+      if (!this.c.opcoesPesquisa().includes(msg.p)) return;
+      p.ultVoto = agora;
+      this.votos.set(p.id, msg.p);
+      this.transmitir({ t: 'lua_votos', v: this.contarVotos() });
     }
   }
 }

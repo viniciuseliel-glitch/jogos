@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -50,11 +50,16 @@
   </div>
 </header>
 
+<div class="tempestade-tela" aria-hidden="true"></div>
+<div class="voando" id="voando" aria-hidden="true"></div>
+<div class="flash" id="flash" aria-hidden="true"></div>
+
 <div class="status-linha" id="status-linha">
   <span class="pilula" id="p-sol" title="Dia lunar">☀️ —</span>
   <span class="pilula" id="p-robos" title="Robôs">🤖 —</span>
   <span class="pilula" id="p-energia" title="Energia guardada">⚡ —</span>
   <span class="pilula" id="p-mapa" title="Área mapeada">🗺 —</span>
+  <div class="evento" id="evento" role="status" aria-live="polite"></div>
 </div>
 
 <nav class="cameras" id="cameras" aria-label="Câmera">
@@ -62,8 +67,14 @@
     <button type="button" data-modo="seguir" class="on" role="radio" aria-checked="true" title="Câmera 3D seguindo o robô"><span>🎥</span><small>3D</small></button>
     <button type="button" data-modo="robo" role="radio" aria-checked="false" title="Visão do próprio robô"><span>👁</span><small>Robô</small></button>
     <button type="button" data-modo="mapa" role="radio" aria-checked="false" title="Vista de cima"><span>🗺</span><small>Mapa</small></button>
+    <button type="button" data-modo="cinema" role="radio" aria-checked="false" title="Câmera de cinema voando em volta do robô"><span>🌄</span><small>Cinema</small></button>
   </div>
   <button type="button" class="btn-auto" id="btn-auto" aria-pressed="false" title="Diretor automático: troca sozinho para o robô fazendo a coisa mais interessante"><span>🎬</span><small>Auto</small></button>
+  <div class="extras">
+    <button type="button" class="btn-extra" id="btn-foto" aria-label="Tirar foto da câmera" title="Tirar foto"><span>📸</span></button>
+    <button type="button" class="btn-extra" id="btn-reagir" aria-label="Mandar uma reação para todo mundo" aria-expanded="false" title="Reagir"><span>😀</span></button>
+    <div class="reacoes" id="reacoes" role="menu" aria-label="Reações"></div>
+  </div>
 </nav>
 
 <section class="cartao-robo" id="cartao-robo" aria-live="polite">
@@ -88,7 +99,8 @@
   <div class="gaveta-cab">
     <div class="abas" role="tablist">
       <button type="button" role="tab" data-aba="geral" class="on">Base</button>
-      <button type="button" role="tab" data-aba="lab">Laboratório</button>
+      <button type="button" role="tab" data-aba="evol">Evolução</button>
+      <button type="button" role="tab" data-aba="lab">Lab</button>
       <button type="button" role="tab" data-aba="pesq">Pesquisa</button>
       <button type="button" role="tab" data-aba="diario">Diário</button>
     </div>
@@ -97,12 +109,14 @@
   <div class="gaveta-corpo">
     <section data-pag="geral" class="pag on" id="pag-geral"></section>
     <section data-pag="lab" class="pag" id="pag-lab"></section>
-    <section data-pag="pesq" class="pag" id="pag-pesq"></section>
+    <section data-pag="evol" class="pag" id="pag-evol"></section>
+    <section data-pag="pesq" class="pag" id="pag-pesq"><div id="pesq-voto"></div><div id="pesq-resto"></div></section>
     <section data-pag="diario" class="pag" id="pag-diario"><ol class="diario" id="diario"></ol></section>
   </div>
 </aside>
 
 <div class="avisos" id="avisos" aria-live="polite"></div>
+<div class="ausencia" id="ausencia"></div>
 
 <div class="carregando" id="carregando">
   <div class="carr-lua"></div>
@@ -114,6 +128,6 @@
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="config.js?v=1"></script>
 <script src="../voz-sala.js?v=2"></script>
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>
