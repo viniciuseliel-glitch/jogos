@@ -215,4 +215,39 @@ body.modo-robo .rotulos { display: none; }
   .status-linha { top: calc(var(--sa-t) + 68px); }
 }
 body.modo-robo .cartao-robo { opacity: .92; }
+
+/* ---------- cartão do robô minimizado ---------- */
+.cr-min { flex: none; width: 34px; height: 34px; margin: -4px -6px -4px 0; border: 0; border-radius: 10px; background: rgba(255,255,255,.06); display: grid; place-items: center; }
+.cr-min i { width: 9px; height: 9px; border-right: 2px solid var(--fraco); border-bottom: 2px solid var(--fraco); transform: translateY(-2px) rotate(45deg); transition: transform .25s; }
+.cr-min:active { background: rgba(255,255,255,.12); }
+.cr-mini { display: none; color: var(--fraco); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cartao-robo.mini { padding: 8px 12px; gap: 0; cursor: pointer; }
+.cartao-robo.mini .cr-av { width: 32px; height: 32px; font-size: 17px; border-radius: 10px; }
+.cartao-robo.mini .cr-nome b { font-size: 14.5px; }
+.cartao-robo.mini #cr-papel, .cartao-robo.mini .cr-tarefa, .cartao-robo.mini .cr-pensa, .cartao-robo.mini .cr-carga { display: none; }
+.cartao-robo.mini .cr-mini { display: block; }
+.cartao-robo.mini .cr-min i { transform: translateY(2px) rotate(-135deg); }
+@media (max-width: 819px) { .cartao-robo.mini { right: auto; width: min(330px, calc(100vw - 20px)); } }
+
+/* ---------- menu de câmeras recolhido: só o modo atual ---------- */
+.cameras.fechada .seg button:not(.on), .cameras.fechada .btn-auto { display: none; }
+.cameras.fechada .seg button.on { position: relative; }
+.cameras.fechada .seg button.on::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 5px; height: 5px; border-right: 1.5px solid var(--ciano); border-bottom: 1.5px solid var(--ciano); transform: rotate(45deg); }
+.cameras.fechada.auto .seg button.on::before { content: ''; position: absolute; left: 6px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--ouro); box-shadow: 0 0 6px var(--ouro); }
+
+/* ---------- tela limpa: só o vídeo ---------- */
+#btn-limpa { color: #dfe6f2; }
+#btn-limpa[aria-pressed="true"] { background: rgba(95, 212, 255, .18); color: var(--ciano); }
+body.tela-limpa .status-linha, body.tela-limpa .cameras, body.tela-limpa .cartao-robo, body.tela-limpa .faixa-robos,
+body.tela-limpa .btn-colonia, body.tela-limpa .rotulos { opacity: 0; pointer-events: none; transform: translateY(8px); }
+.status-linha, .cameras, .faixa-robos, .btn-colonia, .rotulos { transition: opacity .3s, transform .3s; }
+body.tela-limpa .topo .marca { opacity: .75; }
 body.sem-hud .cartao-robo, body.sem-hud .faixa-robos, body.sem-hud .status-linha { opacity: 0; pointer-events: none; }
+
+/* celular estreito: o selo AO VIVO vira só o ponto vermelho, para caber os botões */
+@media (max-width: 430px) {
+  .topo { gap: 8px; }
+  .ao-vivo { font-size: 0; letter-spacing: 0; gap: 0; padding: 6px; }
+  .marca { gap: 8px; }
+}
+body.tela-limpa .aviso:not(.ouro):not(.fixo) { display: none; }

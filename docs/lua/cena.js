@@ -6,9 +6,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { criarMundo, sol, TERRA_DIR, DEPOSITOS, smoothstep } from './mundo.js?v=3';
-import { iniciarModelos, criarRobo, criarEstrutura, MAT, TEX, geoPedra } from './modelos.js?v=3';
-import { ESTRUTURAS, A, MINERAIS } from './dados.js?v=3';
+import { criarMundo, sol, TERRA_DIR, DEPOSITOS, smoothstep } from './mundo.js?v=4';
+import { iniciarModelos, criarRobo, criarEstrutura, MAT, TEX, geoPedra } from './modelos.js?v=4';
+import { ESTRUTURAS, A, MINERAIS } from './dados.js?v=4';
 
 const CH = 160;                  // lado de um pedaço de terreno
 const V3 = THREE.Vector3;

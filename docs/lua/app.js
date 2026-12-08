@@ -1,7 +1,7 @@
 // Lua ao Vivo — conexão com o servidor, interface e "diretor" de câmera.
-import { Cena } from './cena.js?v=3';
-import { sol, proximaVirada, DEPOSITOS } from './mundo.js?v=3';
-import { ROBOS, ESTRUTURAS, MINERAIS, PESQUISAS, RECURSOS, A, ACOES } from './dados.js?v=3';
+import { Cena } from './cena.js?v=4';
+import { sol, proximaVirada, DEPOSITOS } from './mundo.js?v=4';
+import { ROBOS, ESTRUTURAS, MINERAIS, PESQUISAS, RECURSOS, A, ACOES } from './dados.js?v=4';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -211,6 +211,7 @@ function hudRobo() {
   const acao = ACOES[v?.acao ?? 0];
   $('#cr-ic').textContent = ICONE_ACAO[acao] || '•';
   $('#cr-tarefa').textContent = r.tarefa || '—';
+  $('#cr-mini').textContent = `${ICONE_ACAO[acao] || '•'} ${r.tarefa || '—'}`;
   const p = v?.prog || 0;
   $('#cr-prog').textContent = ['minerar', 'construir', 'amostra', 'reparar', 'escanear'].includes(acao) ? Math.round(p * 100) + '%' : '';
   const carga = Object.entries(r.carga || {}).filter(([, q]) => q >= 0.5);
@@ -405,9 +406,36 @@ function setModo(m, peloUsuario = true) {
   cena?.setModo(m);
   hudRobo();
 }
-document.querySelectorAll('.seg button').forEach((b) => b.onclick = () => setModo(b.dataset.modo));
+// menu de câmeras: no celular fica recolhido mostrando só o modo atual; toca para abrir
+const camNav = $('#cameras');
+const camAberta = () => !camNav.classList.contains('fechada');
+function abrirCameras(v) { camNav.classList.toggle('fechada', !v); if (innerWidth >= 820) guardar('lua_cam', v ? '1' : '0'); }
+abrirCameras(innerWidth >= 820 && ler('lua_cam') !== '0');
+document.querySelectorAll('.seg button').forEach((b) => b.onclick = () => {
+  if (!camAberta()) return abrirCameras(true);
+  setModo(b.dataset.modo);
+  if (innerWidth < 820) setTimeout(() => abrirCameras(false), 350);
+});
+// toque fora do menu aberto (no celular) fecha
+document.addEventListener('pointerdown', (ev) => { if (innerWidth < 820 && camAberta() && !camNav.contains(ev.target)) abrirCameras(false); });
+// cartão do robô: minimizar / expandir
+const cartao = $('#cartao-robo');
+function minimizarCartao(v) {
+  cartao.classList.toggle('mini', v); guardar('lua_cartao_mini', v ? '1' : '0');
+  const b = $('#btn-cr-min'); b.setAttribute('aria-expanded', !v); b.setAttribute('aria-label', v ? 'Expandir o cartão do robô' : 'Minimizar o cartão do robô'); b.title = v ? 'Expandir' : 'Minimizar';
+}
+minimizarCartao(ler('lua_cartao_mini') === '1');
+$('#btn-cr-min').onclick = (ev) => { ev.stopPropagation(); minimizarCartao(!cartao.classList.contains('mini')); };
+cartao.onclick = () => { if (cartao.classList.contains('mini')) minimizarCartao(false); };
+// tela limpa: esconde todos os painéis, fica só a imagem
+function telaLimpa(v) {
+  document.body.classList.toggle('tela-limpa', v);
+  $('#btn-limpa').setAttribute('aria-pressed', v);
+  $('#btn-limpa').setAttribute('aria-label', v ? 'Mostrar os painéis' : 'Tela limpa: esconder os painéis');
+}
+$('#btn-limpa').onclick = () => { const v = !document.body.classList.contains('tela-limpa'); telaLimpa(v); if (v) aviso('🎬', 'Tela limpa. Toque no botão de cantinhos lá em cima para ver os painéis de novo.', 'fixo', 3000); };
 function setAuto(v) {
-  E.auto = v; guardar('lua_auto', v ? '1' : '0');
+  E.auto = v; guardar('lua_auto', v ? '1' : '0'); camNav.classList.toggle('auto', v);
   $('#btn-auto').setAttribute('aria-pressed', v);
   if (v) { E.autoPausa = 0; E.ultimaTroca = 0; aviso('🎬', 'Diretor automático ligado: a câmera vai atrás das cenas mais interessantes.', '', 3500); }
 }
@@ -422,7 +450,7 @@ document.querySelectorAll('.abas button').forEach((b) => b.onclick = () => {
 });
 $('#btn-esp').onclick = () => aviso('👁', E.esp.length > 1 ? `Assistindo agora: ${E.esp.map((p) => `${esc(p.avatar)} ${esc(p.nome)}`).join(', ')}` : 'Só você assistindo agora. Chame alguém! 🌕', '', 5000);
 if (params.get('srv')) $('#lnk-menu').href = '../?srv=' + encodeURIComponent(SERVIDOR);
-$('#btn-auto').setAttribute('aria-pressed', E.auto);
+$('#btn-auto').setAttribute('aria-pressed', E.auto); camNav.classList.toggle('auto', E.auto);
 
 // ---------------- laço de desenho ----------------
 let ultHud = 0;
