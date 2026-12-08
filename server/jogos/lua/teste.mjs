@@ -2,6 +2,8 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { Colonia } from './sim.js';
+import { ESTRUTURAS as ESTR, ROBOS } from './dados.js';
+const ROBOS_VOA = new Set(Object.keys(ROBOS).filter((k) => ROBOS[k].voa));
 
 for (const f of ['mundo.js', 'dados.js']) {
   const a = fs.readFileSync(new URL('./' + f, import.meta.url), 'utf8');
@@ -40,6 +42,32 @@ c.e.pesquisa.pontos = 1e6; c.tickPesquisa();
 assert.equal(c.e.pesquisa.atual, ops[1], 'a pesquisa mais votada é a escolhida');
 c.votoPublico = null;
 
+// robôs não atravessam pedras nem construções
+for (const r of c.e.robos) {
+  if (ROBOS_VOA.has(r.tipo)) continue;
+  for (const o of c.e.est) assert.ok(Math.hypot(o.x - r.x, o.z - r.z) > ESTR[o.tipo].r * 0.92 * 0.5 || r.acao !== 1, `${r.nome} dentro de ${o.tipo}`);
+}
+assert.ok(c.e.stats.fantasmas < 20, 'robôs quase nunca ficam presos (' + c.e.stats.fantasmas + ')');
+assert.ok(c.traf.size > 100, 'rastros dos robôs viram mapa de tráfego');
+// meteorito: cratera nova muda o relevo e deixa depósito; batismo; pedido da Terra; impulso; robô do dia
+const nImp = c.e.impactos.length;
+const im = c.impacto();
+assert.ok(im && c.e.impactos.length === nImp + 1, 'impacto criou cratera');
+assert.ok(c.mundo.alt(im.x, im.z) < c.mundo.alt(im.x + im.r * 3, im.z) + 1, 'a cratera nova é um buraco');
+assert.ok(c.e.filaBat.some((b) => b.alvo === im.id), 'cratera nova entra na fila de batismo');
+const b0 = c.e.filaBat.find((b) => b.alvo === im.id);
+c.aplicarNome(b0, 'Teste', 'Fulano');
+assert.equal(c.e.nomes[im.id].nome, 'Teste', 'cratera batizada');
+if (im.dep) assert.ok(c.mundo.deposito(im.dep.id), 'depósito do impacto existe no mundo');
+c.e.missao = null; c.e.proxMissao = c.e.t; c.tickMissao();
+assert.ok(c.e.missao, 'pedido da Terra criado');
+const m0 = c.e.stats.missoes; c.e.missao.base -= c.e.missao.alvo + 1; c.tickMissao();
+assert.equal(c.e.stats.missoes, m0 + 1, 'pedido da Terra cumprido');
+const v0 = c.vel(c.e.robos[0]); c.impulso(3);
+assert.ok(c.vel(c.e.robos[0]) > v0 * 1.3, 'impulso deixa os robôs mais rápidos');
+c.e.diaN -= 1; c.tickRoboDia();
+assert.ok(c.e.roboDia, 'robô do dia escolhido');
+
 // save antigo (sem marcos/histórico) ganha os campos novos sem encher o diário
 const antigo = JSON.parse(JSON.stringify(c.salvar()));
 delete antigo.marcos; delete antigo.hist; delete antigo.stats.noites;
@@ -54,6 +82,9 @@ const c2 = new Colonia(salvo, { ouvir: () => {} });
 assert.equal(c2.e.robos.length, c.e.robos.length);
 assert.equal(c2.e.est.length, c.e.est.length);
 assert.equal(c2.explorado(), c.explorado());
+assert.equal(c2.traf.size > 0, true, 'tráfego salvo');
+assert.equal(c2.e.impactos.length, c.e.impactos.length, 'impactos salvos');
+assert.equal(c2.mundo.alt(im.x, im.z), c.mundo.alt(im.x, im.z), 'cratera nova volta igual depois de carregar');
 for (let i = 0; i < 600; i++) c2.tick(1);
 const ini = c2.inicial();
 assert.ok(JSON.stringify(ini).length < 2_000_000, 'estado inicial cabe na conexão');

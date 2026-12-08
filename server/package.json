@@ -8,5 +8,9 @@
     "start": "node server.js",
     "test": "node teste-voz.mjs && node jogos/rumo-ao-topo/teste.mjs && node jogos/palavras-cruzadas/teste.mjs && node jogos/monta-palavras/teste.mjs && node jogos/cinco-letras/teste.mjs && node jogos/caca-palavras/teste-grade.mjs && node jogos/lua/teste.mjs"
   },
-  "dependencies": { "node-datachannel": "^0.29.0", "ws": "^8.18.0" }
+  "dependencies": {
+    "node-datachannel": "^0.29.0",
+    "web-push": "^3.6.7",
+    "ws": "^8.18.0"
+  }
 }

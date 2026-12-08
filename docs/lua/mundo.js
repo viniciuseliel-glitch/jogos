@@ -67,6 +67,7 @@ export const DEPOSITOS = {
 };
 
 export function criarMundo(seed) {
+  const impactos = [];
   const colinas = criarRuido(seed + 1);
   const detalhe = criarRuido(seed + 2);
   const mareN = criarRuido(seed + 3);
@@ -94,6 +95,7 @@ export function criarMundo(seed) {
     poe(1 + (r() < 0.45 ? 1 : 0), 42, 115, 1.2);
     poe(7 + Math.floor(r() * 4), 15, 42, 1.6);
     poe(22 + Math.floor(r() * 10), 6, 15, 1.4);
+    for (const im of impactos) if (Math.floor(im.x / REG) === ri && Math.floor(im.z / REG) === rj) l.push(im.c);
     cacheCrat.set(k, l);
     return l;
   }
@@ -177,17 +179,19 @@ export function criarMundo(seed) {
       if (c.r < 45 || c.x - x0 < 25 || c.z - z0 < 25 || x0 + REG - c.x < 25 || z0 + REG - c.z < 25) continue;
       if (r() < 0.6 || Math.hypot(c.x, c.z) < 700) R.deps.push({ id: `${ri}.${rj}.${n++}`, tipo: 'gelo', x: Math.round(c.x * 10) / 10, z: Math.round(c.z * 10) / 10, qtd: Math.round((900 + r() * 900) * rico) });
     }
+    for (const im of impactos) if (im.dep && Math.floor(im.x / REG) === ri && Math.floor(im.z / REG) === rj) R.deps.push(im.dep);
     return R;
   }
 
   function alt(x, z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
     let h = colinas(x / 380, z / 380) * 13 + colinas(x / 150 + 7, z / 150 + 3) * 4 + detalhe(x / 42, z / 42) * 0.9;
     h -= smoothstep(-0.1, 0.5, mare(x, z)) * 5;
     const db = Math.hypot(x, z);
     h = h * (0.06 + 0.94 * smoothstep(55, 190, db));
     const ri = Math.floor(x / REG), rj = Math.floor(z / REG);
     const R = regiao(ri, rj);
-    const bi = Math.min(NSUB - 1, Math.floor((x - ri * REG) / SUB)), bj = Math.min(NSUB - 1, Math.floor((z - rj * REG) / SUB));
+    const bi = Math.max(0, Math.min(NSUB - 1, Math.floor((x - ri * REG) / SUB))), bj = Math.max(0, Math.min(NSUB - 1, Math.floor((z - rj * REG) / SUB)));
     for (const c of R.baldes[bj * NSUB + bi]) {
       const dx = x - c.x, dz = z - c.z;
       const d2 = dx * dx + dz * dz, lim = c.r * 2.6;
@@ -251,7 +255,67 @@ export function criarMundo(seed) {
     return out;
   }
 
-  return { seed, alt, normal, inclinacao, mare, regiao, crateras, depositosPerto, deposito, craterasPerto, pedras };
+  // pedras de um pedaço de PEDACO m (o site desenha por pedaço; o servidor usa as grandes como obstáculo)
+  const cachePed = new Map();
+  function pedrasDoPedaco(i, j) {
+    const k = i + ',' + j;
+    let l = cachePed.get(k);
+    if (!l) { if (cachePed.size > 500) cachePed.clear(); l = pedras(i * PEDACO, j * PEDACO, PEDACO); cachePed.set(k, l); }
+    return l;
+  }
+  // pedras grandes (que um robô não passa por cima) perto de um ponto
+  function pedrasPerto(x, z, raio, min = PEDRA_OBST) {
+    const out = [];
+    const i0 = Math.floor((x - raio - 3) / PEDACO), i1 = Math.floor((x + raio + 3) / PEDACO);
+    const j0 = Math.floor((z - raio - 3) / PEDACO), j1 = Math.floor((z + raio + 3) / PEDACO);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const p of pedrasDoPedaco(i, j)) {
+      if (p.tam < min) continue;
+      const dx = p.x - x, dz = p.z - z, lim = raio + p.tam;
+      if (dx * dx + dz * dz < lim * lim) out.push(p);
+    }
+    return out;
+  }
+
+  // impacto de meteorito: cratera nova (e às vezes um depósito novo na borda). Mexe no relevo dali em diante.
+  // Servidor e site precisam adicionar os mesmos impactos, na mesma ordem.
+  function adicionarImpacto(im) {
+    if (impactos.some((x) => x.id === im.id)) return;
+    const c = { x: im.x, z: im.z, r: im.r, prof: im.r * 0.4, borda: im.r * 0.1, idade: 1, nova: 1 };
+    const reg = { id: im.id, x: im.x, z: im.z, c, dep: im.dep ? { id: im.dep.id, tipo: im.dep.tipo, x: im.dep.x, z: im.dep.z, qtd: im.dep.qtd } : null };
+    impactos.push(reg);
+    const ri = Math.floor(im.x / REG), rj = Math.floor(im.z / REG);
+    const lc = cacheCrat.get(ri + ',' + rj); if (lc) lc.push(c);
+    // regiões já montadas: a cratera entra nos baldes e o depósito na lista
+    for (const R of cacheReg.values()) {
+      const x0 = R.ri * REG, z0 = R.rj * REG, alc = c.r * 2.6;
+      if (c.x + alc < x0 || c.x - alc > x0 + REG || c.z + alc < z0 || c.z - alc > z0 + REG) continue;
+      const i0 = Math.max(0, Math.floor((c.x - alc - x0) / SUB)), i1 = Math.min(NSUB - 1, Math.floor((c.x + alc - x0) / SUB));
+      const j0 = Math.max(0, Math.floor((c.z - alc - z0) / SUB)), j1 = Math.min(NSUB - 1, Math.floor((c.z + alc - z0) / SUB));
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) R.baldes[j * NSUB + i].push(c);
+      if (reg.dep && R.ri === ri && R.rj === rj) R.deps.push(reg.dep);
+    }
+    // as pedras em volta mudam (o impacto espalha pedras novas)
+    for (const k of [...cachePed.keys()]) { const [i, j] = k.split(',').map(Number); if (Math.hypot((i + 0.5) * PEDACO - c.x, (j + 0.5) * PEDACO - c.z) < PEDACO + c.r * 3) cachePed.delete(k); }
+    return reg;
+  }
+  // pedaços (de PEDACO m) que um impacto altera
+  function pedacosDoImpacto(x, z, r) {
+    const out = [], alc = r * 3 + 4;
+    for (let i = Math.floor((x - alc) / PEDACO); i <= Math.floor((x + alc) / PEDACO); i++) for (let j = Math.floor((z - alc) / PEDACO); j <= Math.floor((z + alc) / PEDACO); j++) out.push([i, j]);
+    return out;
+  }
+
+  return { seed, alt, normal, inclinacao, mare, regiao, crateras, depositosPerto, deposito, craterasPerto, pedras, pedrasDoPedaco, pedrasPerto, adicionarImpacto, pedacosDoImpacto, impactos };
+}
+
+export const PEDACO = 160;      // lado do pedaço de terreno do site (as pedras são sorteadas por pedaço)
+export const PEDRA_OBST = 0.32; // pedras a partir deste tamanho são obstáculo (as menores o robô passa por cima)
+export const TRAF = 4;          // célula do mapa de tráfego (rastros que viram estradas)
+export const ESTRADA_LIMPA = 24; // passagens numa célula para os robôs já terem empurrado as pedras para o lado
+// pedra que some: embaixo de uma construção ou no meio de uma estrada bem usada
+export function pedraCoberta(p, estruturas, raioDe, trafego) {
+  for (const o of estruturas) { const rr = raioDe(o) + p.tam * 0.6; const dx = o.x - p.x, dz = o.z - p.z; if (dx * dx + dz * dz < rr * rr) return true; }
+  return !!trafego && trafego(Math.floor(p.x / TRAF), Math.floor(p.z / TRAF)) >= ESTRADA_LIMPA;
 }
 
 // ---------- ciclo de dia lunar ----------

@@ -1,7 +1,10 @@
 // Lua ao Vivo — conexão com o servidor, interface e "diretor" de câmera.
-import { Cena } from './cena.js?v=6';
-import { sol, proximaVirada, DEPOSITOS } from './mundo.js?v=4';
-import { ROBOS, ESTRUTURAS, ENERGIA, MINERAIS, PESQUISAS, RECURSOS, A, ACOES, MARCOS, custoPesquisa } from './dados.js?v=5';
+import { Cena } from './cena.js?v=8';
+import { sol, proximaVirada, DEPOSITOS } from './mundo.js?v=6';
+import { ROBOS, ESTRUTURAS, ENERGIA, MINERAIS, PESQUISAS, RECURSOS, A, ACOES, MARCOS, custoPesquisa } from './dados.js?v=6';
+import { R as RX, iniciarRecursos, receberRecurso, bemvindoRecursos, mudancasRecursos, efeitoRecurso, hudRecursos, htmlMissao, htmlAvisos, htmlAlbum, htmlReplay, renderTripulacao, pedirTripulacao, abrirFichaRobo, renderFichaRobo, rotulosCrateras, quadroReplay } from './recursos.js?v=2';
+import { Som } from './som.js?v=2';
+import { iniciarTV, TV, quadroTV, eventoTV } from './tv.js?v=2';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -15,6 +18,9 @@ const ICONE = { selene: '🤖', minerador: '⛏️', construtor: '🏗️', bate
 const ICONE_ACAO = { parado: '⏸️', andar: '🛞', minerar: '⛏️', construir: '🏗️', recarregar: '🔌', descarregar: '📦', pegar: '🦾', amostra: '🧪', escanear: '📡', hibernar: '💤', reparar: '🔧', voar: '🚀' };
 const ICONE_EST = { modulo: '🛬', painel: '☀️', laboratorio: '🔬', fundicao: '🔥', refinaria: '⚗️', silo: '🏚️', bateria: '🔋', doca: '🔌', fabrica: '🏭', extrator: '🧊', antena: '📡', vidraria: '🔷', estufa: '🌱', reator: '☢️', eletrolise: '💧', posto: '🚩', telescopio: '🔭', plataforma: '🚀', habitat: '🏠' };
 
+// identidade de quem assiste (a mesma em todas as visitas) para votos, batismos e tripulação
+let UID = ler('lua_uid');
+if (!/^[a-z0-9]{8,24}$/.test(UID || '')) { UID = (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).slice(0, 16); guardar('lua_uid', UID); }
 const E = {
   robos: new Map(), est: new Map(), resumo: null, diario: [], esp: [],
   seguido: Number(ler('lua_seguido')) || 0, auto: ler('lua_auto') !== '0', modo: 'seguir',
@@ -25,6 +31,7 @@ const E = {
 // ---------------- qualidade gráfica ----------------
 function qualidade() {
   const q = params.get('q'); if (q) return q;
+  if (TV) return 'media';
   const cel = matchMedia('(pointer: coarse)').matches;
   if ((navigator.deviceMemory && navigator.deviceMemory <= 3) || (navigator.hardwareConcurrency || 8) <= 4) return 'baixa';
   return cel ? 'media' : 'alta';
@@ -65,7 +72,7 @@ function abrirConexao() {
     clearTimeout(timeoutCon);
     abrindo = false; E.conectado = true; tentativas = 0;
     carregando('Recebendo telemetria…', 55);
-    enviar({ t: 'entrar', jogo: 'lua', nome: ler('jv_nome') || 'Visitante', avatar: ler('jv_avatar') || '🧑‍🚀' });
+    enviar(TV ? { t: 'entrar', jogo: 'lua', nome: 'TV', avatar: '📺', uid: UID, tv: 1 } : { t: 'entrar', jogo: 'lua', nome: ler('jv_nome') || 'Visitante', avatar: ler('jv_avatar') || '🧑‍🚀', uid: UID });
     clearInterval(pingT); E.ultimoPong = Date.now();
     pingT = setInterval(() => {
       if (Date.now() - E.ultimoPong > 6000) { conn = null; try { c.close(); } catch {} perdeu(); return; }
@@ -90,6 +97,7 @@ function enviar(o) { if (conn && conn.open) try { conn.send(JSON.stringify(o)); 
 // ---------------- mensagens ----------------
 function receber(m) {
   E.ultimoPong = Date.now();
+  if (m.t?.startsWith('lua_') && receberRecurso(m)) return;
   switch (m.t) {
     case 'pong': return;
     case 'vozes': case 'vozCheia': return window.VozSala?.receber(m);
@@ -102,7 +110,7 @@ function receber(m) {
       return;
     case 'lua_r': tempo(m.tm); cena?.pos(m.r); return;
     case 'lua_u': return mudancas(m);
-    case 'lua_s': E.resumo = m.s; tempo(m.s.t); hudResumo(); return;
+    case 'lua_s': E.resumo = m.s; tempo(m.s.t); hudResumo(); if (E.marcosVistos && Object.keys(m.s.marcos || {}).length !== E.marcosVistos) E.marcosVistos = Object.keys(m.s.marcos || {}).length; return;
     case 'lua_d': return novoDiario(m.d);
     case 'lua_fx': return efeito(m.fx);
     case 'lua_v': E.esp = m.lista; $('#n-esp').textContent = m.lista.length; if (m.entrou) aviso('👋', `<b>${esc(m.entrou)}</b> chegou para assistir`, '', 3000); return;
@@ -127,8 +135,9 @@ function bemvindo(m) {
   E.hist = L.hist || []; E.votos = L.votos || {};
   if (E.meuVoto && !(L.resumo.opcoes || []).includes(E.meuVoto)) { E.meuVoto = ''; guardar('lua_voto', ''); }
   const visto = Number(ler('lua_visto')) || 0; E.ultVisto = performance.now();
-  setTimeout(() => resumoAusencia(L, visto), 1200);
+  if (!TV) setTimeout(() => resumoAusencia(L, visto), 1200);
   $('#n-esp').textContent = E.esp.length;
+  bemvindoRecursos(L);
   if (!E.robos.has(E.seguido)) E.seguido = L.robos[0]?.id;
   escolher(E.seguido, false);
   montarFaixa(); hudResumo(); renderDiario();
@@ -144,6 +153,8 @@ function mudancas(m) {
   }
   if (m.est) for (const e of m.est) { E.est.set(e.id, e); cena.setEstrutura(e); }
   if (m.dep) for (const d of m.dep) cena.atualizarDeposito(d.id, { rest: d.rest, desc: d.desc });
+  mudancasRecursos(m);
+  if (m.robos) renderFichaRobo();
 }
 
 function tempo(tm) { E.tm = tm; E.tmEm = performance.now(); }
@@ -151,12 +162,15 @@ const tmAgora = () => E.tm + (performance.now() - E.tmEm) / 1000;
 
 // ---------------- eventos ----------------
 function efeito(fx) {
+  Som.evento(fx.tipo === 'descoberta' ? 'descoberta' : fx.tipo === 'tempestade' && fx.fase !== 'aviso' ? '' : fx.tipo);
+  eventoTV(fx);
+  if (efeitoRecurso(fx)) return;
   cena.fx(fx);
   if (fx.tipo === 'nasceu') { if (E.auto) setTimeout(() => escolher(fx.id, false), 1500); }
   if (fx.tipo === 'descoberta') { const M = MINERAIS[fx.mineral]; aviso('💎', `<b>Descoberta: ${esc(M.nome)}</b> <code>${esc(M.formula)}</code><br>${esc(M.texto)}`, 'ouro', 9000); }
   if (fx.tipo === 'meteoro') aviso('☄️', 'Impacto de micrometeorito!', '', 3500);
   if (fx.tipo === 'lancamento') aviso('🚀', '<b>Lançamento!</b> Foguete partindo para a Terra.', 'ouro', 6000);
-  if (fx.tipo === 'tremor') { cena.sacudir(Math.min(1.4, fx.mag * 0.3)); if (navigator.vibrate) try { navigator.vibrate([90, 60, 140]); } catch {} }
+  if (fx.tipo === 'tremor') { cena.sacudir(Math.min(1.4, fx.mag * 0.3)); if (!TV && navigator.vibrate) try { navigator.vibrate([90, 60, 140]); } catch {} }
   if (fx.tipo === 'marco') { const M = MARCOS.find((x) => x.id === fx.id); if (M) { aviso('🏆', `<b>Marco alcançado: ${esc(M.nome)}</b><br>${esc(M.desc)}`, 'ouro', 9000); confete(); } }
   if (fx.tipo === 'tempestade') { if (E.resumo) E.resumo.evento = fx.fase === 'fim' ? null : { tipo: 'tempestade', ini: fx.ini, fim: fx.fim }; hudEvento(); }
 }
@@ -200,7 +214,7 @@ function montarFaixa() {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'chip' + (r.id === E.seguido ? ' on' : ''); b.dataset.id = r.id;
     b.style.setProperty('--cor', COR[r.tipo]);
-    b.innerHTML = `<span class="av">${ICONE[r.tipo]}<i></i></span><span><b>${esc(r.nome)}</b><small>—</small></span>`;
+    b.innerHTML = `<span class="av">${ICONE[r.tipo]}<i></i></span><span><b>${esc(r.nome)}<em class="medalha" hidden>🏅</em></b><small>—</small></span>`;
     b.onclick = () => escolher(r.id, true);
     box.appendChild(b);
   }
@@ -251,7 +265,9 @@ function hudResumo() {
 
 // faixa de robôs: bateria e ação de cada um
 function hudFaixa() {
+  const dia = E.resumo?.roboDia?.id;
   for (const c of document.querySelectorAll('.faixa-robos .chip')) {
+    const md = c.querySelector('.medalha'); if (md) md.hidden = +c.dataset.id !== dia;
     const v = cena.robos.get(+c.dataset.id); if (!v) continue;
     c.querySelector('small').textContent = `${v.bat ?? 0}%`;
     c.querySelector('.av i').textContent = ICONE_ACAO[ACOES[v.acao ?? 0]] || '';
@@ -269,6 +285,8 @@ function renderGaveta() {
     const est = Object.entries(R.estoque).filter(([, v]) => v >= 0.5).sort((a, b) => b[1] - a[1]);
     const dias = Math.max(0, Math.floor((Date.now() - R.criado) / 86400000));
     $('#pag-geral').innerHTML = `
+      ${htmlMissao()}
+      ${htmlAvisos()}
       <h3>Energia</h3>
       <div class="grade">
         <div class="cx"><small>Guardada</small><b>${R.energia}<em> / ${R.energiaCap} kWh</em></b><div class="barra ouro"><i style="width:${R.energiaCap ? R.energia / R.energiaCap * 100 : 0}%"></i></div></div>
@@ -297,11 +315,8 @@ function renderGaveta() {
     $('#pag-lab').innerHTML = `
       ${an ? `<div class="analise"><b>🔬 Analisando amostra…</b><small>Espectrômetro de raios X, microscópio eletrônico e forno de gases em ação.</small><div class="barra"><i style="width:${an.prog * 100}%"></i></div></div>` : `<div class="analise"><b>🔬 Laboratório ${E.est.size && [...E.est.values()].some((e) => e.tipo === 'laboratorio' && e.pronta) ? 'aguardando amostras' : 'ainda não construído'}</b><small>Os robôs coletam pedras diferentes com o braço e trazem aqui para descobrir do que são feitas.</small></div>`}
       ${R.amostras.length ? `<h3>Na fila (${R.amostras.length})</h3><div class="lista-est">${R.amostras.map(() => '<span>🧪 Amostra lacrada</span>').join('')}</div>` : ''}
-      <h3>Materiais descobertos (${R.minerais.length} de ${Object.keys(MINERAIS).length})</h3>
-      <div class="minerais">
-        ${R.minerais.map((m) => { const M = MINERAIS[m]; const cor = DEPOSITOS[m]?.cor || '#8b867f'; return `<div class="mineral" style="--cor:${cor}"><span class="pedra"></span><div><b>${esc(M.nome)}</b><code>${esc(M.formula)}</code><p>${esc(M.texto)}</p></div></div>`; }).join('')}
-        ${faltam.map(() => `<div class="mineral oculto"><span class="pedra"></span><div><b>???</b><p>Ainda não encontrado. Os robôs seguem explorando.</p></div></div>`).join('')}
-      </div>`;
+      ${htmlAlbum(R)}
+      <p class="bat-dica">Toque num mineral para ver a amostra em 3D. ${faltam.length ? `Faltam ${faltam.length}: os mais raros só aparecem longe da base ou trazidos por meteoritos.` : 'Coleção completa!'}</p>`;
   } else if (aba === 'pesq') {
     const P = R.pesquisa;
     const feitas = P.feitas.map((id) => PESQUISAS[id]).filter(Boolean);
@@ -315,6 +330,7 @@ function renderGaveta() {
       ${niveis.length ? `<h3>Melhorias</h3><div class="pesq-lista">${niveis.map(([id, n]) => `<span>${esc(PESQUISAS[id].nome)} · nível ${n}</span>`).join('')}</div>` : ''}
       ${proximas.length ? `<h3>Ainda por descobrir</h3><div class="pesq-lista">${proximas.map(([, p]) => `<span class="prox">🔒 ${esc(p.nome)}</span>`).join('')}</div>` : ''}`);
   } else if (aba === 'evol') renderEvolucao();
+  else if (aba === 'trip') renderTripulacao();
   else if (aba === 'diario') renderDiario();
 }
 function renderDiario() {
@@ -550,6 +566,7 @@ function renderEvolucao() {
   const feitos = MARCOS.filter((m) => M[m.id]).sort((a, b) => M[b.id] - M[a.id]);
   const faltam = MARCOS.filter((m) => !M[m.id]);
   $('#pag-evol').innerHTML = `
+    ${htmlReplay()}
     <h3>Como a colônia cresceu</h3>
     ${pontosEvol.length >= 2 ? `<div class="grafs">${SERIES.map((S) => grafico(S, pontosEvol)).join('')}</div>
     <details class="tabela-evol"><summary>Ver em tabela</summary><table><thead><tr><th>Quando</th>${SERIES.map((S) => `<th>${S.nome}</th>`).join('')}</tr></thead><tbody>${pontosEvol.filter((_, i, a) => a.length <= 12 || i % Math.ceil(a.length / 12) === 0 || i === a.length - 1).reverse().map((p) => `<tr><td>${quando(t - p[0])}</td>${SERIES.map((S) => `<td>${S.fmt(p[S.k])}</td>`).join('')}</tr>`).join('')}</tbody></table></details>` : '<p class="vazio">O primeiro ponto do gráfico aparece em alguns minutos.</p>'}
@@ -690,11 +707,12 @@ function resumoAusencia(L, visto) {
 }
 
 // ---------------- avisos ----------------
-function aviso(ic, html, cls = '', ms = 5000) {
+function aviso(ic, html, cls = '', ms = 5000, aoTocar) {
   const box = $('#avisos');
   while (box.children.length >= 3) box.firstChild.remove();
   const d = document.createElement('div'); d.className = 'aviso ' + cls;
   d.innerHTML = `<span class="ic">${ic}</span><span>${html}</span>`;
+  if (aoTocar) { d.classList.add('toque'); d.onclick = () => { aoTocar(); d.remove(); }; }
   box.appendChild(d);
   setTimeout(() => { d.classList.add('sai'); setTimeout(() => d.remove(), 400); }, ms);
 }
@@ -723,7 +741,7 @@ function atualizarRotulos(foco) {
     }
     const lim = mapa ? 1400 : 230;
     for (const [id, st] of cena.deps) {
-      if (!st.desc) continue;
+      if (!st.desc || st.rest <= 0) continue;
       const d = cena.mundo.deposito(id); if (!d) continue;
       const dx = d.x - foco.x, dz = d.z - foco.z; if (dx * dx + dz * dz > lim * lim) continue;
       const p = cena.naTela(d.x, cena.mundo.alt(d.x, d.z) + 3, d.z); if (!p) continue;
@@ -743,6 +761,7 @@ function atualizarRotulos(foco) {
       el.style.transform = `translate(${p[0]}px, ${p[1]}px) translate(-50%, -100%)`;
     }
   }
+  if (E.modo !== 'robo') rotulosCrateras(rotulo, foco, mapa);
   if (fichaId != null && E.modo !== 'robo') {
     const e = E.est.get(fichaId);
     const p = e && e.pronta && cena.naTela(e.x, cena.mundo.alt(e.x, e.z) + (ESTRUTURAS[e.tipo]?.r || 4) + 2, e.z);
@@ -759,7 +778,7 @@ function atualizarRotulos(foco) {
 // ---------------- diretor automático ----------------
 const INTERESSE = { construir: 6, amostra: 7, minerar: 5, reparar: 5, escanear: 3, descarregar: 3, pegar: 3, voar: 4, andar: 2, recarregar: 0, parado: 0, hibernar: -2 };
 function diretor() {
-  if (!E.auto || !cena || fichaId != null) return;
+  if (!E.auto || !cena || fichaId != null || RX.replay) return;
   if (E.modo === 'mapa' && cena.cam.mapaSolto) return; // a pessoa está explorando o mapa
   const agora = performance.now();
   if (E.autoPausa && agora - E.autoPausa < 60000) return;
@@ -833,15 +852,17 @@ function setAuto(v) {
 }
 $('#btn-auto').onclick = () => setAuto(!E.auto);
 $('#btn-colonia').onclick = () => { $('#gaveta').classList.add('on'); $('#gaveta').setAttribute('aria-hidden', 'false'); renderGaveta(); };
-$('#btn-fechar').onclick = () => { $('#gaveta').classList.remove('on'); $('#gaveta').setAttribute('aria-hidden', 'true'); };
+$('#btn-fechar').onclick = () => fecharGaveta();
 document.querySelectorAll('.abas button').forEach((b) => b.onclick = () => {
   aba = b.dataset.aba;
+  if (aba === 'trip') pedirTripulacao();
   document.querySelectorAll('.abas button').forEach((x) => x.classList.toggle('on', x === b));
+  b.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
   document.querySelectorAll('.pag').forEach((p) => p.classList.toggle('on', p.dataset.pag === aba));
   renderGaveta();
 });
 $('#btn-esp').onclick = () => aviso('👁', E.esp.length > 1 ? `Assistindo agora: ${E.esp.map((p) => `${esc(p.avatar)} ${esc(p.nome)}`).join(', ')}` : 'Só você assistindo agora. Chame alguém! 🌕', '', 5000);
-if (params.get('srv')) window.__luaTeste = { E, abrirFicha, fecharFicha, receber, cena: () => cena }; // só no servidor de teste
+if (params.get('srv')) window.__luaTeste = { E, abrirFicha, fecharFicha, receber, cena: () => cena, RX, Som }; // só no servidor de teste
 if (params.get('srv')) $('#lnk-menu').href = '../?srv=' + encodeURIComponent(SERVIDOR);
 $('#btn-auto').setAttribute('aria-pressed', E.auto); camNav.classList.toggle('auto', E.auto);
 
@@ -851,14 +872,33 @@ function laco() {
   requestAnimationFrame(laco);
   if (!cena) return;
   cena.tm = tmAgora();
+  if (TV) quadroTV();
   const foco = cena.quadro(E.resumo);
+  quadroReplay();
   atualizarRotulos(foco);
   const agora = performance.now();
-  if (agora - ultHud > 250) { ultHud = agora; hudRobo(); hudFaixa(); diretor(); renderFicha(); if (E.resumo?.evento) hudEvento(); }
+  if (agora - ultHud > 250) {
+    ultHud = agora; hudRecursos();
+    if (!TV) { hudRobo(); hudFaixa(); diretor(); renderFicha(); renderFichaRobo(); }
+    if (E.resumo?.evento) hudEvento();
+    if (Som.ligado) { const v = cena.robos.get(E.seguido); Som.motor(v?.vel || 0, E.modo === 'robo' ? 1 : E.modo === 'seguir' ? 0.6 : E.modo === 'cinema' ? 0.4 : 0); }
+  }
   if (E.pronto && agora - (E.ultVisto || 0) > 15000 && !document.hidden) { E.ultVisto = agora; guardar('lua_visto', Math.round(tmAgora())); }
 }
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !E.conectado) { tentativas = 0; abrindo = false; conectar(); } });
 window.VozSala?.iniciar({ enviar, meuId: () => E.eu, jogador: (id) => { const p = E.esp.find((x) => x.id === id); return p ? { nome: p.nome, avatar: p.avatar, cor: '#5fd4ff' } : null; } });
-setModo(E.modo, false);
+// ---------------- recursos extras (batismo, sinal, tripulação, álbum, replay) ----------------
+function vibrar(a) { if (!TV && navigator.userActivation?.hasBeenActive !== false && navigator.vibrate) try { navigator.vibrate(a); } catch {} }
+function fecharGaveta() { $('#gaveta').classList.remove('on'); $('#gaveta').setAttribute('aria-hidden', 'true'); }
+iniciarRecursos({ E, enviar, aviso, tmAgora, cena: () => cena, confete, vibrar, som: (t) => Som.evento(t), aba: () => aba, fecharGaveta, setModo, COR, ICONE });
+// tocar no robô do cartão abre a ficha completa
+$('#cr-av').onclick = $('#cr-nome').onclick = (ev) => { if (cartao.classList.contains('mini')) return; ev.stopPropagation(); abrirFichaRobo(E.seguido); };
+// som ambiente (desligado por padrão)
+function hudSom() { const b = $('#btn-som'); b.querySelector('span').textContent = Som.ligado ? '🔊' : '🔈'; b.setAttribute('aria-pressed', Som.ligado); b.title = Som.ligado ? 'Desligar o som' : 'Ligar o som ambiente'; }
+$('#btn-som').onclick = () => { if (Som.ligado) { Som.desligar(); guardar('lua_som', '0'); } else { Som.ligar(); guardar('lua_som', '1'); } hudSom(); };
+if (ler('lua_som') === '1') { const liga = () => { if (!Som.ligado) { Som.ligar(); hudSom(); } removeEventListener('pointerdown', liga); }; addEventListener('pointerdown', liga); }
+hudSom();
+if (TV) iniciarTV({ E, cena: () => cena, setModo, tmAgora, esc, COR, ICONE, ICONE_ACAO, ICONE_EST, Som, R: RX });
+else setModo(E.modo, false);
 conectar();

@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=8">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -59,6 +59,8 @@
   <span class="pilula" id="p-robos" title="Robôs">🤖 —</span>
   <span class="pilula" id="p-energia" title="Energia guardada">⚡ —</span>
   <span class="pilula" id="p-mapa" title="Área mapeada">🗺 —</span>
+  <span class="pilula missao" id="p-missao" hidden></span>
+  <button type="button" class="pilula bat-pill" id="bat-pill" hidden aria-label="Batismo: escolher um nome"></button>
   <div class="evento" id="evento" role="status" aria-live="polite"></div>
 </div>
 
@@ -73,7 +75,15 @@
   <div class="extras">
     <button type="button" class="btn-extra" id="btn-foto" aria-label="Tirar foto da câmera" title="Tirar foto"><span>📸</span></button>
     <button type="button" class="btn-extra" id="btn-reagir" aria-label="Mandar uma reação para todo mundo" aria-expanded="false" title="Reagir"><span>😀</span></button>
+    <button type="button" class="btn-extra btn-sinal" id="btn-sinal" aria-label="Sinal da Terra: todo mundo toca junto para dar energia aos robôs" aria-expanded="false" title="Sinal da Terra"><span>📡</span></button>
+    <button type="button" class="btn-extra" id="btn-som" aria-pressed="false" aria-label="Som ambiente" title="Ligar o som ambiente"><span>🔈</span></button>
     <div class="reacoes" id="reacoes" role="menu" aria-label="Reações"></div>
+    <div class="sinal-pop" id="sinal-pop" role="dialog" aria-label="Sinal da Terra">
+      <div id="sinal-txt"></div>
+      <div class="barra azul"><i id="sinal-barra"></i></div>
+      <small class="mono" id="sinal-num"></small>
+      <button type="button" id="sinal-toque" class="sinal-toque">TOQUE AQUI<small>quanto mais gente, mais rápido</small></button>
+    </div>
   </div>
 </nav>
 
@@ -102,6 +112,7 @@
       <button type="button" role="tab" data-aba="evol">Evolução</button>
       <button type="button" role="tab" data-aba="lab">Lab</button>
       <button type="button" role="tab" data-aba="pesq">Pesquisa</button>
+      <button type="button" role="tab" data-aba="trip">Tripulação</button>
       <button type="button" role="tab" data-aba="diario">Diário</button>
     </div>
     <button type="button" class="fechar" id="btn-fechar" aria-label="Fechar">✕</button>
@@ -111,11 +122,21 @@
     <section data-pag="lab" class="pag" id="pag-lab"></section>
     <section data-pag="evol" class="pag" id="pag-evol"></section>
     <section data-pag="pesq" class="pag" id="pag-pesq"><div id="pesq-voto"></div><div id="pesq-resto"></div></section>
+    <section data-pag="trip" class="pag" id="pag-trip"></section>
     <section data-pag="diario" class="pag" id="pag-diario"><ol class="diario" id="diario"></ol></section>
   </div>
 </aside>
 
 <div class="avisos" id="avisos" aria-live="polite"></div>
+
+<!-- folhas (painéis que sobem de baixo) -->
+<div class="folha" id="bat-folha" aria-hidden="true"><div class="folha-cx" role="dialog" aria-label="Batismo"><div id="bat-corpo"></div></div></div>
+<div class="folha" id="min-folha" aria-hidden="true"><div class="folha-cx min-cx" role="dialog" aria-label="Mineral"><button type="button" class="fe-fechar" data-fechar aria-label="Fechar">✕</button><canvas class="min-3d" width="240" height="240"></canvas><div class="min-txt"></div></div></div>
+<div class="folha" id="robo-folha" aria-hidden="true"><div class="folha-cx" role="dialog" aria-label="Ficha do robô"><div class="folha-corpo"></div></div></div>
+
+<div class="replay" id="replay" aria-live="polite">
+  <div class="rep-cx"><div class="rep-info"></div><div class="rep-barra"><i></i></div><button type="button" data-parar>Parar</button></div>
+</div>
 <div class="ausencia" id="ausencia"></div>
 
 <div class="carregando" id="carregando">
@@ -128,6 +149,6 @@
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="config.js?v=1"></script>
 <script src="../voz-sala.js?v=2"></script>
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>

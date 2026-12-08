@@ -1,8 +1,8 @@
 // Simulação da colônia lunar. Roda sempre no servidor, em tempo real, com ou sem ninguém assistindo.
 // Os robôs decidem sozinhos o que fazer (recarregar, explorar, coletar amostras, minerar, construir, consertar),
 // a colônia planeja o que construir, o laboratório analisa amostras e a fábrica monta robôs novos.
-import { criarMundo, REG, CEL_EXPL, N_EXPL, sol, rng } from './mundo.js';
-import { ESTRUTURAS, ENERGIA, ROBOS, CUSTO_ROBO, TEMPO_ROBO, NOMES_ROBOS, PESQUISAS, custoPesquisa, MINERAIS, RECURSOS, A, MARCOS } from './dados.js';
+import { criarMundo, REG, CEL_EXPL, N_EXPL, sol, rng, pedraCoberta, TRAF, ESTRADA_LIMPA } from './mundo.js';
+import { ESTRUTURAS, ENERGIA, ROBOS, CUSTO_ROBO, TEMPO_ROBO, NOMES_ROBOS, PESQUISAS, custoPesquisa, MINERAIS, RECURSOS, A, MARCOS, NOMES_CRATERAS } from './dados.js';
 
 export const SEMENTE = 20261208;
 const CEL = 8;                          // grade de caminhos (8 m)
@@ -27,6 +27,24 @@ const SETOR = {
 const VAGAS = { modulo: 1, doca: 2, posto: 1 };
 const ARMAZEM = { modulo: true, silo: true, posto: true };
 const MINERAVEL = { regolito: 'regolito', ilmenita: 'ilmenita', anortosito: 'anortosito', kreep: 'kreep', he3: 'he3', ferro: 'metal' };
+const ESC = { selene: 1, minerador: 1.12, construtor: 1.05, batedor: 0.88, drone: 1 }; // tamanho dos robôs (igual ao site)
+const DESVIOS = [0, 0.22, 0.45, 0.7, 0.95, 1.25, 1.6, 2.0, 2.5];
+const NIVEIS_TRAF = [3, 6, 10, 16, 24, 36, 54, 80, 120, 180, 255]; // o site fica sabendo quando uma célula passa destes
+const CRAT_NOME = 75;   // crateras a partir deste raio ganham nome quando são descobertas
+const IMPULSO = 180;    // duração do impulso do Sinal da Terra (s)
+// pedidos da Terra: metas com prazo, calculadas pelo ritmo da colônia
+const MISSOES = {
+  minerar:   { ic: '⛏️', min: 120, passo: 10, stat: (c) => c.e.stats.minerado, txt: (a) => `Minerar ${a} kg de minério` },
+  construir: { ic: '🏗️', min: 2, passo: 1, stat: (c) => c.e.stats.construidas, txt: (a) => `Terminar ${a} construções novas` },
+  rodar:     { ic: '🛞', min: 4, passo: 1, stat: (c) => c.e.stats.km, txt: (a) => `Rodar ${a} km com os robôs` },
+  explorar:  { ic: '🗺️', min: 0.2, passo: 0.1, stat: (c) => c.explorado(), txt: (a) => `Mapear mais ${String(Math.round(a * 10) / 10).replace('.', ',')} km² da Lua` },
+  amostras:  { ic: '🔬', min: 2, passo: 1, stat: (c) => c.e.stats.amostras, txt: (a) => `Analisar ${a} amostras no laboratório`, ok: (c) => c.prontas('laboratorio').length },
+  foguetes:  { ic: '🚀', min: 1, passo: 1, stat: (c) => c.e.stats.foguetes, txt: (a) => `Lançar ${a} foguete${a > 1 ? 's' : ''} com hélio-3`, ok: (c) => c.prontas('plataforma').length },
+  robos:     { ic: '🤖', min: 1, passo: 1, stat: (c) => c.e.stats.robosFeitos, txt: (a) => `Fabricar ${a} robô${a > 1 ? 's' : ''} novo${a > 1 ? 's' : ''}`, ok: (c) => c.prontas('fabrica').length && c.e.robos.length < c.maxRobos() },
+};
+const DUR_MISSAO = 4 * 3600;
+// o que um meteorito grande pode trazer (peso)
+const IMPACTO_MIN = [['ferro', 4], ['troilita', 2], ['olivina', 1.5], ['armalcolita', 1.2], ['espinelio', 0.9], ['apatita', 0.8], ['zircao', 0.5], ['rochaTerra', 0.25]];
 
 export class Colonia {
   constructor(salvo, { ouvir = () => {}, semente = SEMENTE } = {}) {
@@ -36,6 +54,8 @@ export class Colonia {
     this.r = rng((Date.now() & 0xffffff) ^ 0x5bd1e995);
     if (s) this.carregar(s); else this.novo(semente);
     this.completar(!s);
+    for (const im of this.e.impactos) this.mundo.adicionarImpacto(im);
+    this.verLimpa = 1;
     this.montarGrade();
     this.acumPlan = 0; this.acumScan = 0;
   }
@@ -73,6 +93,21 @@ export class Colonia {
     if (!e.hist) { e.hist = []; if (!nova) e.hist.push([60, 1, 1, 0.01, 1, 80, 0, 0]); }
     // marcos: num save antigo, os que já valem são marcados em silêncio (sem encher o diário)
     if (!e.marcos) { e.marcos = {}; if (!nova) for (const m of MARCOS) if (this.marcoValeu(m.id)) e.marcos[m.id] = Math.round(e.t); }
+    // recursos da 3ª leva: estradas, meteoros, pedidos da Terra, batismos, robô do dia, tripulação
+    const st = e.stats;
+    st.missoes ??= 0; st.missoesPerdidas ??= 0; st.impulsos ??= 0; st.impactos ??= 0; st.batismos ??= 0; st.fantasmas ??= 0;
+    e.impactos ??= []; e.chuva ??= null; e.proxChuva ??= e.t + 4 * 3600 + this.r() * 6 * 3600;
+    e.missao ??= null; e.proxMissao ??= e.t + (nova ? 3600 : 600); e.ritmo ??= {}; e.ritmoUlt ??= null;
+    e.impulso ??= null; e.nomes ??= {}; e.filaBat ??= []; e.infoMin ??= {}; e.roboDia ??= null; e.trip ??= {};
+    e.diaN ??= Math.floor(e.t / 86400); e.proxSinal ??= 0;
+    if (!this.traf) this.traf = new Map();
+    for (const r of e.robos) { r.st ??= { obras: 0, reparos: 0, achados: 0, amostras: 0, minerado: 0 }; r.hoje ??= { obras: 0, reparos: 0, achados: 0, amostras: 0, minerado: 0, km: r.km }; r.medalhas ??= 0; }
+    for (const o of e.est) if (o.pronta && o.feita == null) o.feita = null;
+    // crateras grandes que já estavam no mapa não entram na fila de batismo (só as descobertas daqui em diante)
+    if (!e.cratConh) {
+      e.cratConh = {};
+      if (!nova) for (const k of Object.keys(e.expl)) { const [ri, rj] = k.split(',').map(Number); this.mundo.crateras(ri, rj).forEach((c, i) => { if (c.r >= CRAT_NOME && !c.nova && this.explorada(c.x, c.z)) e.cratConh[`${ri}.${rj}.c${i}`] = 1; }); }
+    }
   }
 
   carregar(s) {
@@ -82,11 +117,15 @@ export class Colonia {
     this.e.expl = ex;
     for (const r of this.e.robos) { r.caminho = null; r.plano = []; r.vaga = null; }
     for (const o of this.e.est) o.transito = 0;
+    this.traf = new Map();
+    if (s.trafegoB) { const b = Buffer.from(s.trafegoB, 'base64'); for (let o = 0; o + 5 <= b.length; o += 5) this.traf.set(chaveCel(b.readInt16LE(o), b.readInt16LE(o + 2)), b.readUInt8(o + 4)); }
+    delete this.e.trafegoB;
   }
 
   salvar() {
     const c = { ...this.e, expl: this.explB64() };
     c.robos = this.e.robos.map(({ caminho, plano, vaga, ...r }) => r);
+    c.trafegoB = this.trafegoBuf(2).toString('base64');
     return c;
   }
 
@@ -134,6 +173,7 @@ export class Colonia {
     const o = { id: this.id(), tipo, x: r1(x), z: r1(z), ang: Math.round(ang * 100) / 100, prog: 0, pronta: false, hp: 1, naBase: {}, noLocal: {}, transito: 0, ativo: false, dados: {} };
     this.e.est.push(o);
     this.marcarGrade(o);
+    this.verLimpa = (this.verLimpa || 0) + 1;
     return o;
   }
 
@@ -144,13 +184,16 @@ export class Colonia {
       id: this.id(), nome, tipo, x: r1(x), z: r1(z), ang: 0, bat: this.batMax({ tipo }), acao: A.parado, prog: 0,
       carga: {}, cargaObra: null, amostra: null, pensa: '', tarefa: '', nasceu: Math.round(this.e.t), km: 0, alvo: null,
       plano: [], caminho: null, vaga: null,
+      st: { obras: 0, reparos: 0, achados: 0, amostras: 0, minerado: 0 }, hoje: { obras: 0, reparos: 0, achados: 0, amostras: 0, minerado: 0, km: 0 }, medalhas: 0,
     };
     this.e.robos.push(r);
     this.ouvir('robo', r);
     return r;
   }
   batMax(r) { return ROBOS[r.tipo].bat * this.mult('autonomia', 0.15); }
-  vel(r) { return ROBOS[r.tipo].vel * this.mult('motores', 0.08); }
+  vel(r) { return ROBOS[r.tipo].vel * this.mult('motores', 0.08) * (this.impulsoAtivo() ? 1.35 : 1); }
+  impulsoAtivo() { const v = this.e.impulso; return !!v && this.e.t < v.fim; }
+  raioRobo(r) { return 1.2 * (ESC[r.tipo] || 1); }
   cargaMax(r) { return ROBOS[r.tipo].carga; }
   gastoMetro(r) { return (ROBOS[r.tipo].voa ? 0.16 : 0.12) / this.vel(r); }
 
@@ -166,7 +209,7 @@ export class Colonia {
     const i0 = Math.floor((o.x - rr) / CEL), i1 = Math.floor((o.x + rr) / CEL);
     const j0 = Math.floor((o.z - rr) / CEL), j1 = Math.floor((o.z + rr) / CEL);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      if (dist((i + 0.5) * CEL, (j + 0.5) * CEL, o.x, o.z) < rr + 1) this.ocup.set(chaveCel(i, j), 25);
+      if (dist((i + 0.5) * CEL, (j + 0.5) * CEL, o.x, o.z) < rr + 1) this.ocup.set(chaveCel(i, j), 60);
     }
   }
   celula(x, z) { return [Math.floor(x / CEL), Math.floor(z / CEL)]; }
@@ -180,7 +223,88 @@ export class Colonia {
       this.custoCache.set(k, c);
     }
     const o = this.ocup.get(k);
-    return o ? Math.max(c, o) : c;
+    if (o) return Math.max(c, o);
+    // estrada bem usada: chão compactado e sem pedras, os robôs preferem
+    const tr = this.traf.get(chaveCel(Math.floor((i + 0.5) * CEL / TRAF), Math.floor((j + 0.5) * CEL / TRAF))) || 0;
+    return tr > 6 && isFinite(c) ? c * (1 - 0.35 * Math.min(1, (tr - 6) / 50)) : c;
+  }
+  // ---------------- obstáculos: pedras, construções e outros robôs ----------------
+  pedraLimpa(p) {
+    if (p._v === this.verLimpa) return p._l;
+    p._v = this.verLimpa;
+    const perto = this.e.est.filter((o) => Math.abs(o.x - p.x) < 22 && Math.abs(o.z - p.z) < 22);
+    return (p._l = pedraCoberta(p, perto, (o) => ESTRUTURAS[o.tipo].r, (i, j) => this.traf.get(chaveCel(i, j)) || 0));
+  }
+  // escolhe a direção mais parecida com a desejada que não bate em nada nos próximos metros
+  desviar(r, ang0, fx, fz, L) {
+    const R0 = this.raioRobo(r), busca = L + R0 + 3, obs = [];
+    const noAlvo = (x, z, rad) => dist(x, z, fx, fz) < rad + R0 + 0.4; // obstáculo em cima do destino: ignora (é o lugar de trabalho)
+    for (const p of this.mundo.pedrasPerto(r.x, r.z, busca)) {
+      const rad = p.tam * 0.9, dd = dist(p.x, p.z, r.x, r.z);
+      if (dd < rad + R0 - 0.2 || noAlvo(p.x, p.z, rad) || this.pedraLimpa(p)) continue;
+      obs.push(p.x, p.z, rad);
+    }
+    for (const o of this.e.est) {
+      const rad = ESTRUTURAS[o.tipo].r * 0.92, dd = dist(o.x, o.z, r.x, r.z);
+      if (dd > busca + rad || dd < rad + R0 - 0.3 || noAlvo(o.x, o.z, rad)) continue;
+      obs.push(o.x, o.z, rad);
+    }
+    if ((r.bloq || 0) < 4) for (const x of this.e.robos) {
+      if (x === r || ROBOS[x.tipo].voa) continue;
+      const rad = this.raioRobo(x) * 0.85, dd = dist(x.x, x.z, r.x, r.z);
+      if (dd > busca + rad || dd < rad + R0 - 0.3) continue;
+      obs.push(x.x, x.z, rad);
+    }
+    const res = { ang: ang0, desvio: 0, obs, R0 };
+    if (!obs.length) return res;
+    const livre = (a) => {
+      const sx = Math.sin(a), sz = Math.cos(a);
+      for (let k = 0; k < obs.length; k += 3) {
+        const ox = obs[k] - r.x, oz = obs[k + 1] - r.z;
+        // já encostado: só não pode chegar mais perto do que está agora
+        const lim = Math.min(obs[k + 2] + R0 + 0.15, Math.hypot(ox, oz) - 0.03);
+        const t = Math.max(0, Math.min(L, ox * sx + oz * sz));
+        const px = ox - sx * t, pz = oz - sz * t;
+        if (px * px + pz * pz < lim * lim) return false;
+      }
+      return true;
+    };
+    const lado = r.lado || 1;
+    for (const off of DESVIOS) for (const sg of off ? [lado, -lado] : [1]) {
+      const a = ang0 + off * sg;
+      if (livre(a)) { if (off) r.lado = sg; res.ang = a; res.desvio = off; return res; }
+    }
+    res.bloqueado = true;
+    return res;
+  }
+  // o passo entraria numa pedra/construção/robô?
+  bate(x, z, nx, nz, obs, R0) {
+    for (let k = 0; k < obs.length; k += 3) {
+      const lim = obs[k + 2] + R0 - 0.05, d1 = dist(nx, nz, obs[k], obs[k + 1]);
+      if (d1 < lim && d1 < dist(x, z, obs[k], obs[k + 1])) return true;
+    }
+    return false;
+  }
+  // rastros: cada vez que um robô entra numa célula de 4 m, ela fica mais marcada (vira estrada)
+  marcarTrafego(r) {
+    const i = Math.floor(r.x / TRAF), j = Math.floor(r.z / TRAF), k = chaveCel(i, j);
+    if (k === r.tc) return;
+    r.tc = k;
+    const v = Math.min(255, (this.traf.get(k) || 0) + 1);
+    this.traf.set(k, v);
+    if (NIVEIS_TRAF.includes(v)) { this.ouvir('traf', [i, j, v]); if (v === ESTRADA_LIMPA) this.verLimpa++; }
+  }
+  // células de tráfego compactadas (Int16 i, Int16 j, Uint8 passagens). Para o site vai só o nível já anunciado.
+  trafegoBuf(min, niveis = false) {
+    if (this.traf.size > 250000) for (const [k, v] of this.traf) if (v <= 2) this.traf.delete(k);
+    const l = []; for (const [k, v] of this.traf) if (v >= min) l.push(k, v);
+    const b = Buffer.alloc(l.length / 2 * 5);
+    for (let q = 0, o = 0; q < l.length; q += 2, o += 5) {
+      const k = l[q]; let v = l[q + 1];
+      if (niveis) { let nv = 0; for (const n of NIVEIS_TRAF) if (v >= n) nv = n; v = nv; }
+      b.writeInt16LE(Math.floor(k / 65536) - 32768, o); b.writeInt16LE((k % 65536) - 32768, o + 2); b.writeUInt8(v, o + 4);
+    }
+    return b;
   }
   andavel(x, z) { const [i, j] = this.celula(x, z); return isFinite(this.custoCel(i, j)); }
 
@@ -266,7 +390,7 @@ export class Colonia {
       a[idx] = 1; novas.push([i, j]);
     }
     this.nExpl = (this.nExpl ?? this.contarExpl() - novas.length) + novas.length;
-    if (novas.length) this.ouvir('expl', novas);
+    if (novas.length) { this.ouvir('expl', novas); this.crateraVista(x, z, raio); }
     const achados = [];
     for (const d of this.mundo.depositosPerto(x, z, raio)) {
       const st = this.depE(d.id);
@@ -371,12 +495,13 @@ export class Colonia {
       if (!l || !l.ativo) return;
       e.analise.prog += dt / 90 * this.bonusPesquisa();
       if (e.analise.prog >= 1) {
-        const m = e.analise.mineral;
+        const m = e.analise.mineral, a0 = e.analise;
         delete l.dados.analise; this.ouvir('est', l);
         e.analise = null;
         e.stats.amostras++;
         if (!e.minerais[m]) {
           e.minerais[m] = 1;
+          e.infoMin[m] = { t: Math.round(e.t), robo: e.analise?.robo || a0.robo || null, d: a0.d ?? null };
           const M = MINERAIS[m];
           e.pesquisa.pontos += M.pontos;
           this.diario('💎', `Descoberta! ${M.nome} (${M.formula}). ${M.texto}`);
@@ -411,6 +536,7 @@ export class Colonia {
       this.diario('🤖', `Nasceu ${r.nome}, ${ROBOS[tipo].nome.toLowerCase()} nº ${this.e.robos.filter((x) => x.tipo === tipo).length}! Agora a colônia tem ${this.e.robos.length} robôs.`);
       this.pensar(r, `Olá! Sou ${r.nome}. Calibrando sensores e entrando na fila de tarefas.`);
       this.ouvir('nasceu', { id: r.id });
+      this.e.filaBat.push({ tipo: 'robo', alvo: r.id, padrao: r.nome, desc: ROBOS[tipo].nome.toLowerCase() });
     }
     this.ouvir('estp', o);
     return true;
@@ -929,18 +1055,49 @@ export class Colonia {
         if (!r.caminho) { r.caminho = voa ? [[p.x, p.z]] : this.caminho(r.x, r.z, p.x, p.z); r.ci = 0; }
         const alvo = r.caminho[r.ci];
         if (!alvo) { fim(); break; }
-        const dx = alvo[0] - r.x, dz = alvo[1] - r.z, d = Math.hypot(dx, dz);
+        let dx = alvo[0] - r.x, dz = alvo[1] - r.z, d = Math.hypot(dx, dz);
         const ultimo = r.ci === r.caminho.length - 1;
-        if (d < (ultimo ? (p.perto ?? 1.2) : 3)) { r.ci++; if (r.ci >= r.caminho.length) fim(); break; }
-        const angAlvo = Math.atan2(dx, dz);
+        if (d < (ultimo ? (p.perto ?? 1.2) : 3)) { r.ci++; r.bloq = 0; if (r.ci >= r.caminho.length) fim(); break; }
+        const fimC = r.caminho[r.caminho.length - 1];
+        // destino ocupado por outro robô parado: na doca espera a vez; nos outros lugares encosta ao lado
+        if (!voa && ultimo && d < 9) {
+          const R0 = this.raioRobo(r);
+          const outro = this.e.robos.find((x) => x !== r && !ROBOS[x.tipo].voa && dist(x.x, x.z, alvo[0], alvo[1]) < R0 + this.raioRobo(x) * 0.9 && x.plano?.[0]?.f !== 'ir');
+          if (outro) {
+            if (p.perto != null) { if (d < R0 * 2.6 + 0.6) { r.acao = A.parado; r.espera = (r.espera || 0) + dt; if (r.espera > 40) { r.espera = 0; r.vaga = null; aborta(); } break; } }
+            else if ((p.desv || 0) < 4) {
+              p.desv = (p.desv || 0) + 1;
+              const k = Math.hypot(dx, dz) || 1, lado = p.desv % 2 ? 1 : -1, off = (R0 + this.raioRobo(outro)) * 1.15 * Math.ceil(p.desv / 2);
+              alvo[0] += -dz / k * off * lado; alvo[1] += dx / k * off * lado; p.x = alvo[0]; p.z = alvo[1];
+              dx = alvo[0] - r.x; dz = alvo[1] - r.z; d = Math.hypot(dx, dz);
+            }
+          }
+        }
+        let angAlvo = Math.atan2(dx, dz);
+        let obsInfo = null;
+        if (!voa && !(r.fantasma > this.e.t)) {
+          obsInfo = this.desviar(r, angAlvo, fimC[0], fimC[1], Math.min(d + 0.3, Math.max(4, this.vel(r) * dt + 2.5)));
+          if (obsInfo.bloqueado) {
+            // cercado: gira procurando saída; se demorar, passa assim mesmo (não fica preso para sempre)
+            r.bloq = (r.bloq || 0) + dt;
+            r.ang += (r.lado || 1) * 0.9 * dt; r.acao = A.parado;
+            if (r.bloq > 7) { r.bloq = 0; r.fantasma = this.e.t + 4; this.e.stats.fantasmas++; }
+            break;
+          }
+          angAlvo = obsInfo.ang;
+        }
         let da = angAlvo - r.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
         const giro = (voa ? 3 : 1.4) * dt;
         r.ang += Math.max(-giro, Math.min(giro, da));
         const incl = voa ? 0 : this.mundo.inclinacao(r.x, r.z);
-        const v = this.vel(r) * (Math.abs(da) > 0.9 ? 0.25 : 1) * (1 - Math.min(0.55, incl * 0.8));
+        const v = this.vel(r) * (Math.abs(da) > 0.9 ? 0.25 : 1) * (1 - Math.min(0.55, incl * 0.8)) * (obsInfo?.desvio ? 0.75 : 1);
         const passo = Math.min(d, v * dt);
-        r.x += Math.sin(r.ang) * passo; r.z += Math.cos(r.ang) * passo;
+        const nx = r.x + Math.sin(r.ang) * passo, nz = r.z + Math.cos(r.ang) * passo;
+        if (obsInfo && obsInfo.obs.length && this.bate(r.x, r.z, nx, nz, obsInfo.obs, obsInfo.R0)) { r.acao = A.parado; r.bloq = (r.bloq || 0) + dt; if (r.bloq > 7) { r.bloq = 0; r.fantasma = this.e.t + 4; this.e.stats.fantasmas++; } break; }
+        r.bloq = Math.max(0, (r.bloq || 0) - dt * 0.5);
+        r.x = nx; r.z = nz;
         r.km += passo / 1000; this.e.stats.km += passo / 1000;
+        if (!voa) this.marcarTrafego(r);
         r.acao = voa ? A.voar : A.andar;
         drena(this.gastoMetro(r) * this.vel(r) * (1 + incl));
         if (p.scan) { r.scanT = (r.scanT || 0) + dt; if (r.scanT > 1.5) { r.scanT = 0; this.achar(r, this.revelar(r.x, r.z, Math.min(22, T.scan * 0.3))); } }
@@ -969,7 +1126,7 @@ export class Colonia {
         if (!vagaOk) { r.vaga = null; aborta(); break; }
         const ocupada = this.e.robos.some((x) => x !== r && x.vaga === p.vaga && x.acao === A.recarregar || x !== r && x.vaga === p.vaga && x.acao === A.hibernar);
         if (ocupada) { r.acao = A.parado; r.prog += dt; if (r.prog > 20) { r.vaga = null; aborta(); } break; }
-        const taxa = 3.2 * dt;
+        const taxa = 3.2 * dt * (this.impulsoAtivo() ? 1.5 : 1);
         const max = this.batMax(r);
         if (this.gastar(Math.min(taxa, max - r.bat))) r.bat = Math.min(max, r.bat + taxa);
         const hib = !this.sol.dia && this.e.energia < 1;
@@ -989,6 +1146,7 @@ export class Colonia {
           r.carga = {};
         } else if (p.f === 'entregarAmostra') {
           this.e.amostras.push(r.amostra);
+          r.st.amostras++; r.hoje.amostras++;
           this.diario('🧺', `${r.nome} entregou uma amostra de ${r.amostra.desc}${this.prontas('laboratorio').length ? ' no laboratório' : ' no módulo de pouso'}.`);
           r.amostra = null;
         } else if (p.f === 'pegarObra') {
@@ -1013,7 +1171,7 @@ export class Colonia {
         r.prog += dt / 9;
         if (r.prog >= 1) {
           const d = this.mundo.deposito(p.dep);
-          r.amostra = { mineral: d.tipo, dep: d.id, desc: this.descDep(d) };
+          r.amostra = { mineral: d.tipo, dep: d.id, desc: this.descDep(d), robo: r.nome, d: Math.round(Math.hypot(d.x, d.z)) };
           this.pensar(r, `Amostra guardada no compartimento lacrado. Agora é com o laboratório.`);
           fim(); this.ouvir('robo', r);
         }
@@ -1030,7 +1188,7 @@ export class Colonia {
         const q = Math.min(taxa, this.cargaMax(r) - somaObj(r.carga), st ? st.rest : Infinity);
         const res = MINERAVEL[p.res] || p.res;
         r.carga[res] = (r.carga[res] || 0) + q;
-        this.e.stats.minerado += q;
+        this.e.stats.minerado += q; r.st.minerado += q; r.hoje.minerado += q;
         r.prog = somaObj(r.carga) / this.cargaMax(r);
         if (st) { st.rest -= q; r.depT = (r.depT || 0) + dt; if (r.depT > 3) { r.depT = 0; this.ouvir('dep', { id: p.dep, ...st }); } if (st.rest <= 0) { st.rest = 0; this.esgotou(p.dep); } }
         break;
@@ -1053,7 +1211,7 @@ export class Colonia {
         o.hp = Math.min(1, o.hp + dt / 40);
         r.prog = o.hp;
         this.ouvir('estp', o);
-        if (o.hp >= 1) { if (o.avaria) { delete o.avaria; this.diario('🔧', `${r.nome} consertou ${ESTRUTURAS[o.tipo].nome.toLowerCase()} depois do impacto.`); } this.ouvir('est', o); fim(); }
+        if (o.hp >= 1) { r.st.reparos++; r.hoje.reparos++; if (o.avaria) { delete o.avaria; this.diario('🔧', `${r.nome} consertou ${ESTRUTURAS[o.tipo].nome.toLowerCase()} depois do impacto.`); } this.ouvir('est', o); fim(); }
         break;
       }
       default: fim();
@@ -1068,6 +1226,7 @@ export class Colonia {
 
   achar(r, achados) {
     for (const d of achados) {
+      r.st.achados++; r.hoje.achados++;
       const conhecido = this.e.minerais[d.tipo];
       this.diario('📡', `${r.nome} encontrou ${conhecido ? '' : 'algo novo: '}${this.descDep(d)} a ${Math.round(Math.hypot(d.x, d.z))} m da base.${conhecido ? ' (' + MINERAIS[d.tipo].nome + ')' : ''}`);
       if (!conhecido && r.plano.length && (r.tipo === 'selene' || r.tipo === 'batedor' || r.tipo === 'drone')) {
@@ -1087,8 +1246,9 @@ export class Colonia {
   }
 
   concluir(o, r) {
-    o.pronta = true; o.prog = 1; o.noLocal = {};
+    o.pronta = true; o.prog = 1; o.noLocal = {}; o.feita = Math.round(this.e.t);
     this.e.stats.construidas++;
+    r.st.obras++; r.hoje.obras++;
     const nome = ESTRUTURAS[o.tipo].nome;
     const fem = ESTRUTURAS[o.tipo].f;
     this.diario('🏗️', `${nome} ${fem ? 'pronta' : 'pronto'}! ${fem ? 'Construída' : 'Construído'} por ${r.nome}. A colônia agora tem ${this.e.est.filter((x) => x.pronta).length} construções.`);
@@ -1114,6 +1274,10 @@ export class Colonia {
     }
     const S = this.sol;
     this.tickTempestade(S);
+    this.tickChuva();
+    this.tickMissao();
+    this.tickRoboDia();
+    if (e.impulso && e.t >= e.impulso.fim) { e.impulso = null; this.ouvir('fx', { tipo: 'impulso', fase: 'fim' }); }
     if (e.t >= e.proxTremor) this.tremor();
     if (this.diaAntes === false && S.dia) e.stats.noites++;
     if (this.diaAntes !== undefined && this.diaAntes !== S.dia) {
@@ -1156,6 +1320,163 @@ export class Colonia {
     this.diario('〰️', `Terremoto lunar de magnitude ${String(mag).replace('.', ',')}. ${alvo ? `Rachaduras em ${ESTRUTURAS[alvo.tipo].nome.toLowerCase()}; um robô vai consertar.` : 'Os sismógrafos registraram tudo; nada foi danificado.'}`);
   }
 
+  // ---------------- chuva de meteoros e impactos ----------------
+  tickChuva() {
+    const e = this.e;
+    if (!e.chuva && e.t >= e.proxChuva) {
+      e.chuva = { ini: Math.round(e.t), fim: Math.round(e.t + 210), impacto: Math.round(e.t + 95 + this.r() * 60) };
+      this.diario('🌠', 'Chuva de meteoros! Riscos de luz cruzando o céu. Os sismógrafos estão atentos a algum fragmento maior.');
+      this.ouvir('fx', { tipo: 'chuva', fase: 'ini', ini: e.chuva.ini, fim: e.chuva.fim });
+    }
+    const c = e.chuva; if (!c) return;
+    if (!c.feito && e.t >= c.impacto) { c.feito = 1; this.impacto(); }
+    if (e.t >= c.fim) {
+      e.chuva = null; e.proxChuva = e.t + 9 * 3600 + this.r() * 9 * 3600;
+      this.ouvir('fx', { tipo: 'chuva', fase: 'fim' });
+    }
+  }
+  // um fragmento grande cai longe da base: abre uma cratera nova e às vezes deixa um mineral raro na borda
+  impacto(px, pz) {
+    const e = this.e;
+    let x = px, z = pz;
+    for (let t = 0; t < 60 && x == null; t++) {
+      const a = this.r() * Math.PI * 2, d = 260 + this.r() * 900;
+      const cx = Math.cos(a) * d, cz = Math.sin(a) * d;
+      if (this.mundo.inclinacao(cx, cz) > 0.3) continue;
+      if (e.est.some((o) => dist(o.x, o.z, cx, cz) < 60) || e.robos.some((r) => dist(r.x, r.z, cx, cz) < 35)) continue;
+      x = cx; z = cz;
+    }
+    if (x == null) return null;
+    const raio = Math.round((5 + this.r() * 6) * 10) / 10;
+    const ri = Math.floor(x / REG), rj = Math.floor(z / REG);
+    let dep = null;
+    if (this.r() < 0.85) {
+      let soma = 0; for (const [, w] of IMPACTO_MIN) soma += w;
+      let q = this.r() * soma, tipo = IMPACTO_MIN[0][0];
+      for (const [t, w] of IMPACTO_MIN) { q -= w; if (q <= 0) { tipo = t; break; } }
+      const a = this.r() * Math.PI * 2;
+      dep = { id: `${ri}.${rj}.i${e.impactos.length + 1}`, tipo, x: r1(x + Math.cos(a) * raio * 1.05), z: r1(z + Math.sin(a) * raio * 1.05), qtd: Math.round(80 + this.r() * 160) };
+    }
+    const im = { id: 'm' + (e.impactos.length + 1), x: r1(x), z: r1(z), r: raio, dep, t: Math.round(e.t) };
+    e.impactos.push(im);
+    this.mundo.adicionarImpacto(im);
+    this.custoCache.clear(); this.verLimpa++;
+    e.stats.impactos++;
+    this.ouvir('fx', { tipo: 'impacto', im });
+    this.revelar(x, z, raio * 2 + 12);
+    const d = Math.round(Math.hypot(x, z));
+    this.diario('☄️', `Um fragmento grande caiu a ${d} m da base e abriu uma cratera nova de ${Math.round(raio * 2)} m!${dep ? ` Os sensores indicam ${MINERAIS[dep.tipo].nome.toLowerCase()} na borda.` : ''}`);
+    e.filaBat.push({ tipo: 'cratera', alvo: im.id, x: im.x, z: im.z, r: raio, padrao: this.nomeCratera(), desc: `cratera nova de ${Math.round(raio * 2)} m` });
+    return im;
+  }
+  // cratera grande vista pela primeira vez: entra na fila para ganhar nome
+  crateraVista(x, z, raio) {
+    const e = this.e;
+    for (const c of this.mundo.craterasPerto(x, z, raio)) {
+      if (c.r < CRAT_NOME || c.nova || dist(c.x, c.z, x, z) > raio) continue;
+      const ri = Math.floor(c.x / REG), rj = Math.floor(c.z / REG), i = this.mundo.crateras(ri, rj).indexOf(c);
+      const id = `${ri}.${rj}.c${i}`;
+      if (i < 0 || e.cratConh[id] || e.nomes[id]) continue;
+      e.cratConh[id] = 1;
+      e.filaBat.push({ tipo: 'cratera', alvo: id, x: r1(c.x), z: r1(c.z), r: Math.round(c.r), padrao: this.nomeCratera(), desc: `cratera de ${Math.round(c.r * 2)} m` });
+      this.diario('🕳️', `Os robôs mapearam uma cratera enorme, de ${Math.round(c.r * 2)} m, a ${Math.round(Math.hypot(c.x, c.z))} m da base. Ela vai ganhar um nome!`);
+    }
+  }
+  nomeCratera() {
+    const usados = new Set([...Object.values(this.e.nomes).map((n) => n.nome), ...this.e.filaBat.map((b) => b.padrao)]);
+    const livres = NOMES_CRATERAS.filter((n) => !usados.has(n));
+    return livres.length ? livres[Math.floor(this.r() * livres.length)] : NOMES_CRATERAS[Math.floor(this.r() * NOMES_CRATERAS.length)] + ' ' + (Object.keys(this.e.nomes).length + 1);
+  }
+  // resultado de um batismo (por quem assiste ou o nome padrão)
+  aplicarNome(b, nome, por) {
+    const e = this.e;
+    if (b.tipo === 'robo') {
+      const r = e.robos.find((x) => x.id === b.alvo); if (!r) return;
+      const antes = r.nome; r.nome = nome; r.padrinho = por || null;
+      if (por) { e.stats.batismos++; this.diario('🍼', `O robô novo ${antes === nome ? 'ficou com o nome' : 'agora se chama'} ${nome}, escolhido por ${por} e quem estava assistindo.`); }
+      this.ouvir('robo', r);
+    } else {
+      e.nomes[b.alvo] = { nome, por: por || null, x: b.x, z: b.z, r: b.r, t: Math.round(e.t) };
+      if (por) e.stats.batismos++;
+      this.diario('🏷️', `A ${b.desc} foi batizada de Cratera ${nome}${por ? `, nome escolhido por ${por}` : ''}.`);
+      this.ouvir('nome', { id: b.alvo, ...e.nomes[b.alvo] });
+    }
+  }
+
+  // ---------------- pedidos da Terra ----------------
+  tickMissao() {
+    const e = this.e, m = e.missao;
+    if (!m) {
+      if (e.t < e.proxMissao) return;
+      const ok = Object.entries(MISSOES).filter(([id, M]) => id !== e.ultMissao && (!M.ok || M.ok(this)) && (['minerar', 'rodar', 'construir', 'explorar'].includes(id) || (e.ritmo[id] || 0) > 0));
+      if (!ok.length) { e.proxMissao = e.t + 1800; return; }
+      const [id, M] = ok[Math.floor(this.r() * ok.length)];
+      const ritmo = e.ritmo[id] || 0;
+      const alvo = Math.max(M.min, Math.ceil(ritmo * DUR_MISSAO / 3600 * 1.15 / M.passo) * M.passo);
+      e.missao = { id, alvo: Math.round(alvo * 100) / 100, base: M.stat(this), ini: Math.round(e.t), fim: Math.round(e.t + DUR_MISSAO) };
+      e.ultMissao = id;
+      this.diario('📨', `Pedido da Terra: ${M.txt(e.missao.alvo)} em 4 horas. Recompensa: uma cápsula de suprimentos.`);
+      this.ouvir('fx', { tipo: 'missao', fase: 'nova', id });
+      return;
+    }
+    const M = MISSOES[m.id], feito = M.stat(this) - m.base;
+    if (feito >= m.alvo) {
+      e.missao = null; e.stats.missoes++; e.proxMissao = e.t + 1800 + this.r() * 1800;
+      const E = e.estoque;
+      E.metal = Math.min(this.cap('metal') + 80, (E.metal || 0) + 60); E.silicio = Math.min(this.cap('silicio') + 50, (E.silicio || 0) + 35);
+      e.pesquisa.pontos += 120;
+      const a = this.r() * Math.PI * 2;
+      this.ouvir('fx', { tipo: 'capsula', x: Math.cos(a) * 34, z: Math.sin(a) * 34 });
+      this.ouvir('fx', { tipo: 'missao', fase: 'ok', id: m.id });
+      this.diario('🎖️', `Pedido da Terra cumprido: ${M.txt(m.alvo)}! Uma cápsula trouxe +60 metal, +35 silício e +120 de pesquisa.`);
+    } else if (e.t >= m.fim) {
+      e.missao = null; e.stats.missoesPerdidas++; e.proxMissao = e.t + 1800 + this.r() * 1800;
+      const f = M.passo < 1 ? String(Math.round(feito * 10) / 10).replace('.', ',') : Math.floor(feito);
+      this.diario('⌛', `O prazo do pedido da Terra acabou (${f} de ${M.passo < 1 ? String(m.alvo).replace('.', ',') : m.alvo}). Fica para o próximo!`);
+      this.ouvir('fx', { tipo: 'missao', fase: 'falhou', id: m.id });
+    }
+  }
+  missaoPub() {
+    const m = this.e.missao; if (!m) return null;
+    const M = MISSOES[m.id];
+    return { id: m.id, ic: M.ic, txt: M.txt(m.alvo), alvo: m.alvo, feito: Math.max(0, Math.round((M.stat(this) - m.base) * 100) / 100), ini: m.ini, fim: m.fim, passo: M.passo };
+  }
+
+  // ---------------- Sinal da Terra (quem assiste enche a barra tocando na tela) ----------------
+  impulso(pessoas) {
+    const e = this.e;
+    e.impulso = { ini: Math.round(e.t), fim: Math.round(e.t + IMPULSO) };
+    e.stats.impulsos++;
+    this.diario('📡', `Sinal da Terra! ${pessoas > 1 ? `${pessoas} pessoas mandaram` : 'Chegou'} energia pela antena: robôs 35% mais rápidos e recarga turbinada por 3 minutos.`);
+    this.ouvir('fx', { tipo: 'impulso', fase: 'ini', ini: e.impulso.ini, fim: e.impulso.fim });
+  }
+
+  // ---------------- robô do dia ----------------
+  tickRoboDia() {
+    const e = this.e, dia = Math.floor(e.t / 86400);
+    if (dia === e.diaN) return;
+    e.diaN = dia;
+    const nota = (r) => { const h = r.hoje; return h.obras * 10 + h.reparos * 5 + h.achados * 6 + h.amostras * 12 + h.minerado * 0.12 + (r.km - h.km) * 4; };
+    const vivos = e.robos.filter((r) => r.hoje);
+    const r = vivos.sort((a, b) => nota(b) - nota(a))[0];
+    if (r && nota(r) > 0) {
+      const h = r.hoje, km = r.km - h.km, partes = [];
+      if (h.obras) partes.push(`terminou ${h.obras} ${h.obras > 1 ? 'obras' : 'obra'}`);
+      if (h.minerado >= 1) partes.push(`minerou ${Math.round(h.minerado)} kg`);
+      if (h.achados) partes.push(`achou ${h.achados} ${h.achados > 1 ? 'depósitos' : 'depósito'}`);
+      if (h.amostras) partes.push(`entregou ${h.amostras} ${h.amostras > 1 ? 'amostras' : 'amostra'}`);
+      if (h.reparos) partes.push(`fez ${h.reparos} ${h.reparos > 1 ? 'consertos' : 'conserto'}`);
+      if (km >= 0.1) partes.push(`rodou ${String(Math.round(km * 10) / 10).replace('.', ',')} km`);
+      const txt = partes.length > 1 ? partes.slice(0, -1).join(', ') + ' e ' + partes[partes.length - 1] : partes[0] || 'trabalhou sem parar';
+      r.medalhas = (r.medalhas || 0) + 1;
+      e.roboDia = { id: r.id, nome: r.nome, txt, t: Math.round(e.t) };
+      this.diario('🏅', `Robô do dia: ${r.nome}! Nas últimas 24 h ${txt}.`);
+      this.ouvir('fx', { tipo: 'roboDia', id: r.id });
+      this.ouvir('robo', r);
+    }
+    for (const x of e.robos) x.hoje = { obras: 0, reparos: 0, achados: 0, amostras: 0, minerado: 0, km: x.km };
+  }
+
   // ---------------- marcos e histórico ----------------
   marcoValeu(id) {
     const e = this.e, s = e.stats, prontas = (t) => e.est.some((o) => o.pronta && o.tipo === t);
@@ -1188,6 +1509,12 @@ export class Colonia {
       case 'habitat': return prontas('habitat');
       case 'tempestade': return s.tempestades >= 1;
       case 'minerais': return Object.keys(MINERAIS).every((m) => e.minerais[m]);
+      case 'missao1': return s.missoes >= 1;
+      case 'missao10': return s.missoes >= 10;
+      case 'impacto': return s.impactos >= 1;
+      case 'sinal': return s.impulsos >= 1;
+      case 'batismo': return s.batismos >= 1;
+      case 'estrada': { for (const v of this.traf.values()) if (v >= 120) return true; return false; }
     }
     return false;
   }
@@ -1211,6 +1538,11 @@ export class Colonia {
     if (ult && this.e.t - ult[0] < HIST_PASSO) return;
     const p = this.pontoHist();
     h.push(p);
+    // ritmo de cada meta (por hora), para os pedidos da Terra serem possíveis mas puxados
+    const agora = {}; for (const [id, M] of Object.entries(MISSOES)) agora[id] = M.stat(this);
+    const u = this.e.ritmoUlt;
+    if (u && this.e.t > u.t) for (const id of Object.keys(MISSOES)) { const v = (agora[id] - (u.v[id] ?? agora[id])) / ((this.e.t - u.t) / 3600); this.e.ritmo[id] = this.e.ritmo[id] == null ? v : this.e.ritmo[id] * 0.8 + v * 0.2; }
+    this.e.ritmoUlt = { t: this.e.t, v: agora };
     // cheio: a metade mais antiga fica com metade dos pontos (o gráfico cobre a missão inteira)
     if (h.length > HIST_MAX) { const met = Math.floor(h.length / 2); const velhos = h.slice(0, met).filter((_, i) => i % 2 === 0); this.e.hist = velhos.concat(h.slice(met)); }
     this.ouvir('hist', p);
@@ -1231,7 +1563,9 @@ export class Colonia {
 
   // ---------------- o que o site precisa ----------------
   roboPub(r) {
-    return { id: r.id, nome: r.nome, tipo: r.tipo, bat: Math.round(r.bat), batMax: Math.round(this.batMax(r)), carga: Object.fromEntries(Object.entries(r.carga).map(([k, v]) => [k, Math.round(v * 10) / 10])), cargaMax: this.cargaMax(r), amostra: r.amostra?.mineral || null, pensa: r.pensa, tarefa: r.tarefa, nasceu: r.nasceu, km: Math.round(r.km * 100) / 100 };
+    const st = r.st || {};
+    return { id: r.id, nome: r.nome, tipo: r.tipo, bat: Math.round(r.bat), batMax: Math.round(this.batMax(r)), carga: Object.fromEntries(Object.entries(r.carga).map(([k, v]) => [k, Math.round(v * 10) / 10])), cargaMax: this.cargaMax(r), amostra: r.amostra?.mineral || null, pensa: r.pensa, tarefa: r.tarefa, nasceu: r.nasceu, km: Math.round(r.km * 100) / 100,
+      st: { obras: st.obras || 0, reparos: st.reparos || 0, achados: st.achados || 0, amostras: st.amostras || 0, minerado: Math.round(st.minerado || 0) }, medalhas: r.medalhas || 0, padrinho: r.padrinho || null };
   }
   estPub(o) {
     const d = {};
@@ -1239,7 +1573,7 @@ export class Colonia {
     if (o.dados.analise) d.analise = o.dados.analise;
     if (o.dados.voo) d.voo = o.dados.voo;
     if (o.dados.cresc) d.cresc = Math.round(o.dados.cresc * 100) / 100;
-    return { id: o.id, tipo: o.tipo, x: o.x, z: o.z, ang: o.ang, prog: Math.round(o.prog * 1000) / 1000, pronta: o.pronta, hp: Math.round(o.hp * 100) / 100, ativo: o.ativo, d };
+    return { id: o.id, tipo: o.tipo, x: o.x, z: o.z, ang: o.ang, prog: Math.round(o.prog * 1000) / 1000, pronta: o.pronta, hp: Math.round(o.hp * 100) / 100, ativo: o.ativo, d, f: o.feita ?? undefined };
   }
   rapido() {
     return this.e.robos.map((r) => [r.id, Math.round(r.x * 100) / 100, Math.round(r.z * 100) / 100, Math.round(r.ang * 1000) / 1000, r.acao, Math.round(r.bat / this.batMax(r) * 100), Math.round(r.prog * 100) / 100, Math.round(somaObj(r.carga) / this.cargaMax(r) * 100) / 100]);
@@ -1257,6 +1591,8 @@ export class Colonia {
       desejo: this.desejo || null, explorado: Math.round(this.explorado() * 100) / 100, maxRobos: this.maxRobos(), stats: { ...e.stats, km: Math.round(e.stats.km * 10) / 10, minerado: Math.round(e.stats.minerado) },
       pedido: e.pedido ? e.pedido.chega : 0, criado: e.criado,
       opcoes: this.opcoesPesquisa(), marcos: e.marcos, evento: e.evento ? { tipo: e.evento.tipo, ini: e.evento.ini, fim: e.evento.fim } : null,
+      missao: this.missaoPub(), impulso: this.impulsoAtivo() ? e.impulso : null, chuva: e.chuva ? { ini: e.chuva.ini, fim: e.chuva.fim } : null,
+      roboDia: e.roboDia, infoMin: e.infoMin,
     };
   }
   inicial() {
@@ -1267,6 +1603,7 @@ export class Colonia {
       dep: Object.entries(this.e.dep).map(([id, v]) => ({ id, rest: Math.round(v.rest), desc: v.desc })),
       expl: this.explBits(),
       diario: this.e.diario.slice(-60), resumo: this.resumo(), hist: this.e.hist,
+      impactos: this.e.impactos.map(({ id, x, z, r, dep }) => ({ id, x, z, r, dep })), nomes: this.e.nomes,
     };
   }
 }

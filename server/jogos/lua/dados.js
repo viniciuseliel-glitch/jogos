@@ -143,4 +143,18 @@ export const MARCOS = [
   { id: 'habitat', ic: '🏠', nome: 'Casa para humanos', desc: 'O primeiro módulo habitacional está pronto.' },
   { id: 'tempestade', ic: '⚡', nome: 'Resistiu à tempestade', desc: 'A colônia passou por uma tempestade solar.' },
   { id: 'minerais', ic: '🏅', nome: 'Geólogo completo', desc: 'Todos os minerais conhecidos foram descobertos.' },
+  { id: 'missao1', ic: '📨', nome: 'Missão cumprida', desc: 'A colônia cumpriu o primeiro pedido da Terra no prazo.' },
+  { id: 'missao10', ic: '🎖️', nome: 'Parceira da Terra', desc: '10 pedidos da Terra cumpridos.' },
+  { id: 'impacto', ic: '☄️', nome: 'Cratera fresquinha', desc: 'Um meteorito abriu uma cratera nova perto da colônia.' },
+  { id: 'sinal', ic: '📡', nome: 'Alô, Terra!', desc: 'Quem assiste encheu o Sinal da Terra pela primeira vez.' },
+  { id: 'batismo', ic: '🍼', nome: 'Padrinhos', desc: 'Quem assiste deu nome a um robô ou a uma cratera.' },
+  { id: 'estrada', ic: '🛣️', nome: 'Estrada lunar', desc: 'Os robôs passaram tantas vezes no mesmo lugar que abriram uma estrada.' },
 ];
+
+// Nomes que a colônia dá às crateras quando ninguém sugere outro (cientistas, artistas e pioneiros)
+export const NOMES_CRATERAS = ['Santos-Dumont', 'Bertha Lutz', 'César Lattes', 'Carlos Chagas', 'Oswaldo Cruz', 'Nise da Silveira', 'Mário Schenberg',
+  'Johanna Döbereiner', 'Graziela Barroso', 'Vital Brazil', 'Duília de Mello', 'Sônia Guimarães', 'Enedina Marques', 'Milton Santos', 'Carolina de Jesus',
+  'Villa-Lobos', 'Machado de Assis', 'Tarsila', 'Cora Coralina', 'Chiquinha Gonzaga', 'Aleijadinho', 'Rondon', 'Pixinguinha', 'Clarice Lispector',
+  'Niemeyer', 'Burle Marx', 'Marie Curie', 'Hipátia', 'Ada Lovelace', 'Katherine Johnson', 'Valentina Tereshkova', 'Gagarin', 'Armstrong', 'Aldrin',
+  'Collins', 'Mae Jemison', 'Sally Ride', 'Tsiolkovsky', 'Goddard', 'Von Kármán', 'Darwin', 'Einstein', 'Tesla', 'Rosalind Franklin', 'Lise Meitner',
+  'Emmy Noether', 'Chandrasekhar', 'Vera Rubin', 'Henrietta Leavitt', 'Annie Cannon', 'Cecilia Payne', 'Jocelyn Bell', 'Margaret Hamilton', 'Grace Hopper'];

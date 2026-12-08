@@ -5,12 +5,25 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { criarMundo, sol, TERRA_DIR, DEPOSITOS, smoothstep } from './mundo.js?v=4';
+import { criarMundo, sol, TERRA_DIR, DEPOSITOS, smoothstep, PEDACO, pedraCoberta, TRAF, ESTRADA_LIMPA } from './mundo.js?v=6';
 import { iniciarModelos, criarRobo, criarEstrutura, MAT, TEX, geoPedra } from './modelos.js?v=4';
-import { ESTRUTURAS, A, MINERAIS } from './dados.js?v=5';
+import { ESTRUTURAS, A, MINERAIS } from './dados.js?v=6';
 
-const CH = 160;                  // lado de um pedaço de terreno
+const CH = PEDACO;               // lado de um pedaço de terreno (160 m)
+const EST_N = 1024;              // textura das estradas: 1024 células de 4 m = 4 km em volta da câmera
+const chaveT = (i, j) => (i + 32768) * 65536 + (j + 32768);
+// vinheta e grão de filme (cara de câmera de verdade)
+const SHADER_VINHETA = {
+  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uForca: { value: 0.9 }, uGrao: { value: 0.03 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uForca, uGrao; varying vec2 vUv;
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 d = vUv - .5; c.rgb *= 1. - dot(d, d) * uForca;
+      float n = fract(sin(dot(vUv * vec2(1234.5, 987.6) + uT, vec2(12.9898, 78.233))) * 43758.5453);
+      c.rgb += (n - .5) * uGrao; gl_FragColor = c; }`,
+};
 const V3 = THREE.Vector3;
 const tmpV = new V3(), tmpV2 = new V3(), tmpQ = new THREE.Quaternion(), tmpM = new THREE.Matrix4();
 const lerp = THREE.MathUtils.lerp;
@@ -61,6 +74,8 @@ export class Cena {
     this.iniciarParticulas();
     this.iniciarTrilhas();
     this.iniciarEntrada();
+    this.pedrasSujas = new Set();
+    this.estrelasCadentes = [];
     this.relogio = new THREE.Clock();
     this.fps = { soma: 0, n: 0, ruim: 0 };
   }
@@ -111,6 +126,8 @@ export class Cena {
       this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.4, 0.92);
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
+      this.vinheta = new ShaderPass(SHADER_VINHETA);
+      this.composer.addPass(this.vinheta);
     }
     this.redimensionar();
     addEventListener('resize', () => this.redimensionar());
@@ -151,7 +168,17 @@ export class Cena {
     this.solHalo = new THREE.Sprite(sm.clone()); this.solHalo.material.opacity = 0.35; this.solHalo.scale.setScalar(1200);
     this.scene.add(this.solDisco, this.solHalo);
     // Terra
-    this.terra = new THREE.Mesh(new THREE.SphereGeometry(95, 64, 32), new THREE.ShaderMaterial({
+    // reflexo de lente quando a câmera olha para o Sol (como nas fotos da Apollo)
+    try {
+      const lf = this.flare = new Lensflare();
+      lf.addElement(new LensflareElement(TEX.brilho, 300, 0, new THREE.Color(0xfff4e0)));
+      lf.addElement(new LensflareElement(TEX.brilho, 50, 0.45, new THREE.Color(0x6f8cff)));
+      lf.addElement(new LensflareElement(TEX.brilho, 90, 0.62, new THREE.Color(0x9fd0ff)));
+      lf.addElement(new LensflareElement(TEX.brilho, 34, 0.8, new THREE.Color(0xffc68a)));
+      lf.addElement(new LensflareElement(TEX.brilho, 140, 1.0, new THREE.Color(0x587aff)));
+      this.solDisco.add(lf);
+    } catch {}
+    this.terra = new THREE.Mesh(new THREE.SphereGeometry(95, 96, 48), new THREE.ShaderMaterial({
       uniforms: { uSol: { value: new V3(1, 0, 0) }, uT: { value: 0 } },
       vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix*viewMatrix*w; }',
       fragmentShader: `uniform vec3 uSol; uniform float uT; varying vec3 vN; varying vec3 vV;
@@ -161,18 +188,28 @@ export class Cena {
                      mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
         float fb(vec3 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n3(p); p*=2.1; a*=.5; } return s; }
         void main(){
-          vec3 n = normalize(vN);
+          vec3 n = normalize(vN), s = normalize(uSol);
           float terra = smoothstep(.5,.54, fb(n*2.2+3.1));
-          vec3 oceano = vec3(.02,.07,.22);
-          vec3 solo = mix(vec3(.12,.3,.1), vec3(.55,.45,.28), fb(n*6.));
+          float deserto = smoothstep(.45,.7, fb(n*4.+7.)) * (1.-smoothstep(.25,.55,abs(n.y)));
+          vec3 oceano = mix(vec3(.01,.05,.18), vec3(.02,.12,.3), fb(n*9.));
+          vec3 solo = mix(mix(vec3(.1,.26,.08), vec3(.24,.32,.12), fb(n*12.)), vec3(.62,.5,.32), deserto);
           vec3 c = mix(oceano, solo, terra);
-          c = mix(c, vec3(.95), smoothstep(.82,.9,abs(n.y)));
-          float nuv = smoothstep(.52,.75, fb(n*3.3+vec3(uT*.002,0.,0.)));
-          c = mix(c, vec3(1.), nuv*.85);
-          float luz = max(dot(n, normalize(uSol)), 0.);
-          float aro = pow(1.-max(dot(n, vV),0.), 3.);
-          vec3 cor = c*luz*1.25 + vec3(.3,.55,1.)*aro*(.25+luz)*.9;
-          cor += vec3(1.,.7,.35)*terra*(1.-nuv)*step(fb(n*40.),.38)*smoothstep(.1,0.,luz)*.25;
+          c = mix(c, vec3(.95), smoothstep(.8,.88,abs(n.y)));
+          vec3 pn = n + vec3(uT*.0015,0.,0.);
+          float nuv = smoothstep(.5,.78, fb(pn*3.3)) * (.75 + .25*fb(pn*11.));
+          float sombraNuv = smoothstep(.5,.78, fb(pn*3.3 + s*.02));
+          c *= 1. - sombraNuv*.35*(1.-nuv);
+          c = mix(c, vec3(1.), nuv*.9);
+          float dl = dot(n, s);
+          float luz = smoothstep(-.08, .25, dl);
+          // brilho do Sol no oceano
+          vec3 h = normalize(s + vV);
+          float spec = pow(max(dot(n, h), 0.), 70.) * (1.-terra) * (1.-nuv) * 1.4;
+          float aro = pow(1.-max(dot(n, vV),0.), 2.6);
+          vec3 cor = c*luz*1.3 + vec3(1.,.95,.85)*spec*luz + vec3(.3,.55,1.)*aro*(.12+luz*1.1);
+          // luzes das cidades no lado noturno
+          float cidades = terra*(1.-deserto*.6)*(1.-nuv)*step(fb(n*55.),.36)*smoothstep(.12,-.05,dl);
+          cor += vec3(1.,.72,.38)*cidades*.55;
           gl_FragColor = vec4(cor,1.);
         }`,
     }));
@@ -182,17 +219,28 @@ export class Cena {
   // ---------------- terreno ----------------
   iniciarTerreno() {
     const m = this.matTerreno = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0 });
+    // estradas: textura com o tráfego dos robôs (cada texel = 4 m)
+    const dados = new Uint8Array(EST_N * EST_N);
+    const tex = new THREE.DataTexture(dados, EST_N, EST_N, THREE.RedFormat, THREE.UnsignedByteType);
+    tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+    this.estr = { dados, tex, oi: 0, oj: 0, sujo: false, env: 0, mapa: new Map(), u: { uEstr: { value: tex }, uEstrO: { value: new THREE.Vector2(-EST_N * TRAF / 2, -EST_N * TRAF / 2) }, uEstrTam: { value: EST_N * TRAF }, uEstrForca: { value: 1 } } };
+    this.estr.oi = -EST_N / 2; this.estr.oj = -EST_N / 2;
     m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.estr.u);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo; varying vec3 vNM;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMundo = (modelMatrix*vec4(transformed,1.)).xyz; vNM = normalize(mat3(modelMatrix)*objectNormal);');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo; varying vec3 vNM;\n' + GLSL_RUIDO)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo; varying vec3 vNM;\nuniform sampler2D uEstr; uniform vec2 uEstrO; uniform float uEstrTam, uEstrForca;\n' + GLSL_RUIDO)
         .replace('#include <color_fragment>', `#include <color_fragment>
           float distC = length(vMundo - cameraPosition);
           float var = fbm(vMundo.xz*0.045)*0.35 + fbm(vMundo.xz*0.6)*0.18;
-          diffuseColor.rgb *= 0.78 + var;`)
+          diffuseColor.rgb *= 0.78 + var;
+          vec2 uvE = (vMundo.xz - uEstrO) / uEstrTam;
+          float gEstr = (uvE.x > 0. && uvE.y > 0. && uvE.x < 1. && uvE.y < 1.) ? smoothstep(0.02, 0.5, texture2D(uEstr, uvE).r) * uEstrForca : 0.;
+          // regolito pisado: mais escuro e liso (como as trilhas da Apollo)
+          diffuseColor.rgb *= 1. - gEstr * (0.2 + 0.05 * vnoise(vMundo.xz * 3.1));`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           {
-            float fade = 1. - smoothstep(25., 160., distC);
+            float fade = (1. - smoothstep(25., 160., distC)) * (1. - 0.8 * gEstr);
             vec3 nW = normalize(vNM);
             if (fade > 0.01) {
               float e = 0.12;
@@ -208,7 +256,7 @@ export class Cena {
             normal = normalize((viewMatrix*vec4(nW,0.)).xyz);
           }`);
     };
-    this.matPedra = new THREE.MeshStandardMaterial({ color: 0x7c7770, roughness: 0.94, metalness: 0 });
+    this.matPedra = new THREE.MeshStandardMaterial({ color: 0x7a756e, roughness: 0.94, metalness: 0 });
     this.matDep = {};
     for (const [k, d] of Object.entries(DEPOSITOS)) {
       this.matDep[k] = new THREE.MeshStandardMaterial({ color: d.cor, roughness: 1 - d.brilho * 0.7, metalness: d.brilho * 0.75, emissive: k === 'gelo' ? 0x2a4766 : 0x000000, emissiveIntensity: 0.25 });
@@ -263,6 +311,8 @@ export class Cena {
     const pos = new Float32Array((nv + nb) * 3), nor = new Float32Array((nv + nb) * 3), col = new Float32Array((nv + nb) * 3);
     const idx = [];
     const v = (a, b) => b * (n + 1) + a;
+    // crateras jovens têm borda clara e raios de material fresco espalhados em volta
+    const jovens = M.craterasPerto(x0 + CH / 2, z0 + CH / 2, CH * 0.75).filter((c) => (c.nova || c.idade > 0.9) && Math.hypot(c.x - x0 - CH / 2, c.z - z0 - CH / 2) < CH * 0.75 + c.r * 4.5);
     for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) {
       const k = v(a, b), x = x0 + a * s, z = z0 + b * s, h = H[(b + 1) * W + (a + 1)];
       pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z;
@@ -274,6 +324,13 @@ export class Cena {
       const incl = 1 - ny / l;
       let c = lerp(0.6, 0.36, mare) + Math.min(0.18, incl * 0.9);
       c *= 0.92 + 0.08 * Math.sin(x * 0.013 + z * 0.021) * Math.cos(z * 0.017 - x * 0.007);
+      for (const cr of jovens) {
+        const dx = x - cr.x, dz = z - cr.z, t = Math.hypot(dx, dz) / cr.r;
+        if (t > 4.5) continue;
+        const peso = cr.nova ? 1.3 : (cr.idade - 0.9) * 10, ang = Math.atan2(dz, dx);
+        if (t < 1.15) c += 0.07 * peso * (0.5 + 0.5 * t);
+        else { const raio = Math.pow(Math.abs(Math.sin(ang * 5 + cr.x * 0.1)) * Math.abs(Math.cos(ang * 8 + cr.z * 0.07)), 3); c += (raio * 0.2 + 0.05) * peso * (1 - (t - 1.15) / 3.35); }
+      }
       col[k * 3] = c * 1.0; col[k * 3 + 1] = c * 0.975; col[k * 3 + 2] = c * 0.94;
     }
     for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) idx.push(v(a, b), v(a, b + 1), v(a + 1, b), v(a, b + 1), v(a + 1, b + 1), v(a + 1, b));
@@ -299,21 +356,7 @@ export class Cena {
 
   enfeitarChunk(c, x0, z0) {
     const M = this.mundo;
-    const pedras = M.pedras(x0, z0, CH);
-    const porForma = [[], [], [], []];
-    for (const p of pedras) porForma[p.forma].push(p);
-    porForma.forEach((l, f) => {
-      if (!l.length) return;
-      const im = new THREE.InstancedMesh(geoPedra(f), this.matPedra, l.length);
-      l.forEach((p, k) => {
-        const y = M.alt(p.x, p.z);
-        tmpM.compose(tmpV.set(p.x, y - p.tam * 0.18, p.z), tmpQ.setFromEuler(new THREE.Euler(0, p.rot, 0)), tmpV2.set(p.tam, p.tam * p.achat, p.tam * (0.8 + (k % 5) * 0.08)));
-        im.setMatrixAt(k, tmpM);
-      });
-      im.castShadow = true; im.receiveShadow = true;
-      im.computeBoundingSphere();
-      this.scene.add(im); c.extras.push(im);
-    });
+    this.colocarPedras(c);
     // afloramentos dos depósitos deste pedaço
     for (const d of M.depositosPerto(x0 + CH / 2, z0 + CH / 2, CH * 0.75)) {
       if (d.x < x0 || d.z < z0 || d.x >= x0 + CH || d.z >= z0 + CH) continue;
@@ -361,6 +404,71 @@ export class Cena {
       const novo = this.afloramento(velho.userData.dep);
       this.scene.add(novo); c.extras[k] = novo;
     }
+  }
+
+  // ---------------- estradas (tráfego dos robôs) ----------------
+  carregarTrafego(b64) {
+    const bin = atob(b64), b = new DataView(Uint8Array.from(bin, (c) => c.charCodeAt(0)).buffer);
+    for (let o = 0; o + 5 <= b.byteLength; o += 5) this.setTrafego(b.getInt16(o, true), b.getInt16(o + 2, true), b.getUint8(o + 4), true);
+    this.estr.sujo = true;
+    for (const k of this.chunks.keys()) this.pedrasSujas.add(k);
+  }
+  setTrafego(i, j, v, carga = false) {
+    const E_ = this.estr;
+    E_.mapa.set(chaveT(i, j), v);
+    const a = i - E_.oi, b = j - E_.oj;
+    if (a >= 0 && b >= 0 && a < EST_N && b < EST_N) { E_.dados[b * EST_N + a] = Math.min(255, v * 4); E_.sujo = true; }
+    if (!carga && v === ESTRADA_LIMPA) this.pedrasSujas.add(Math.floor(i * TRAF / CH) + ',' + Math.floor(j * TRAF / CH));
+  }
+  trafego(i, j) { return this.estr.mapa.get(chaveT(i, j)) || 0; }
+  // a janela de 4 km da textura acompanha a câmera
+  atualizarEstradas(foco) {
+    const E_ = this.estr;
+    const ci = Math.floor(foco.x / TRAF) - EST_N / 2, cj = Math.floor(foco.z / TRAF) - EST_N / 2;
+    if (Math.abs(ci - E_.oi) > EST_N / 4 || Math.abs(cj - E_.oj) > EST_N / 4) {
+      E_.oi = ci; E_.oj = cj; E_.dados.fill(0);
+      for (const [k, v] of E_.mapa) { const a = Math.floor(k / 65536) - 32768 - ci, b = (k % 65536) - 32768 - cj; if (a >= 0 && b >= 0 && a < EST_N && b < EST_N) E_.dados[b * EST_N + a] = Math.min(255, v * 4); }
+      E_.u.uEstrO.value.set(ci * TRAF, cj * TRAF);
+      E_.sujo = true; E_.env = 0;
+    }
+    const agora = performance.now();
+    if (E_.sujo && agora - E_.env > 1500) { E_.sujo = false; E_.env = agora; E_.tex.needsUpdate = true; }
+  }
+  // pedras embaixo das construções e no meio das estradas somem (os robôs limparam)
+  pedraEscondida(p) {
+    const perto = [];
+    for (const o of this.est.values()) { const e = o.dados; if (Math.abs(e.x - p.x) < 22 && Math.abs(e.z - p.z) < 22) perto.push(e); }
+    return pedraCoberta(p, perto, (e) => ESTRUTURAS[e.tipo]?.r || 4, (i, j) => this.trafego(i, j));
+  }
+  colocarPedras(c) {
+    for (const im of c.pedrasIM || []) { this.scene.remove(im); im.dispose(); c.extras.splice(c.extras.indexOf(im), 1); }
+    c.pedrasIM = [];
+    const M = this.mundo, x0 = c.i * CH, z0 = c.j * CH;
+    const porForma = [[], [], [], []];
+    for (const p of M.pedrasDoPedaco(c.i, c.j)) if (!this.pedraEscondida(p)) porForma[p.forma].push(p);
+    const cor = new THREE.Color();
+    porForma.forEach((l, f) => {
+      if (!l.length) return;
+      const im = new THREE.InstancedMesh(geoPedra(f), this.matPedra, l.length);
+      l.forEach((p, k) => {
+        const y = M.alt(p.x, p.z);
+        tmpM.compose(tmpV.set(p.x, y - p.tam * 0.18, p.z), tmpQ.setFromEuler(new THREE.Euler(0, p.rot, 0)), tmpV2.set(p.tam, p.tam * p.achat, p.tam * (0.8 + (k % 5) * 0.08)));
+        im.setMatrixAt(k, tmpM);
+        // cor de cada pedra: mais escura nos mares, mais clara nas terras altas, com variação
+        const mare = smoothstep(-0.1, 0.45, M.mare(p.x, p.z)), v = (1.08 - mare * 0.28) * (0.84 + ((p.rot * 97.3) % 1) * 0.3);
+        im.setColorAt(k, cor.setRGB(v, v * (0.97 + ((p.tam * 53.1) % 1) * 0.04), v * 0.94));
+      });
+      im.castShadow = true; im.receiveShadow = true;
+      im.computeBoundingSphere();
+      this.scene.add(im); c.extras.push(im); c.pedrasIM.push(im);
+    });
+  }
+  // impacto de meteorito: o relevo muda, então os pedaços em volta são refeitos
+  adicionarImpacto(im, animar) {
+    const reg = this.mundo.adicionarImpacto(im);
+    if (!reg) return;
+    const refazer = () => { for (const [i, j] of this.mundo.pedacosDoImpacto(im.x, im.z, im.r)) this.removerChunk(i + ',' + j); this.centroHorizonte = null; };
+    if (animar) { this.fx({ tipo: 'impacto', x: im.x, z: im.z, r: im.r }); setTimeout(refazer, 650); } else refazer();
   }
 
   removerChunk(k) {
@@ -415,6 +523,7 @@ export class Cena {
     this.faiscas = criar(1500, true);
   }
   emitir(sis, x, y, z, vx, vy, vz, vida, cor, tam, bateNoChao = true) {
+    if (!Number.isFinite(x + y + z + vx + vy + vz)) { if (!this.avisouNaN) { this.avisouNaN = 1; console.warn('partícula inválida', new Error().stack); } return; }
     const i = sis.prox; sis.prox = (sis.prox + 1) % sis.n;
     const p = sis.pts.geometry.attributes.position.array;
     p[i * 3] = x; p[i * 3 + 1] = y; p[i * 3 + 2] = z;
@@ -482,6 +591,7 @@ export class Cena {
   setEstrutura(e) {
     let o = this.est.get(e.id);
     const mudouFase = o && (o.dados.pronta !== e.pronta || (o.dados.prog === 0) !== (e.prog === 0));
+    if (!o) { const rr = (ESTRUTURAS[e.tipo]?.r || 4) + 3; for (let i = Math.floor((e.x - rr) / CH); i <= Math.floor((e.x + rr) / CH); i++) for (let j = Math.floor((e.z - rr) / CH); j <= Math.floor((e.z + rr) / CH); j++) this.pedrasSujas.add(i + ',' + j); }
     if (!o || mudouFase) {
       if (o) this.removerEstrutura(o);
       o = { dados: e };
@@ -618,6 +728,7 @@ export class Cena {
       if (!s) { r.m.grupo.visible = false; continue; }
       r.m.grupo.visible = true;
       const mov = Math.hypot(s.x - r.x, s.z - r.z);
+      r.vel = lerp(r.vel || 0, dt > 0 ? Math.min(8, mov / dt) : 0, Math.min(1, dt * 3));
       r.x = s.x; r.z = s.z; r.ang = s.ang; r.acao = s.acao; r.prog = s.prog; r.carga = s.carga; r.bat = s.bat;
       const m = r.m, sc = m.escala || 1;
       // altura e inclinação conforme o chão
@@ -628,6 +739,9 @@ export class Cena {
         const voando = r.acao === A.voar;
         r.voo = lerp(r.voo, voando ? 1 : 0, Math.min(1, dt * 1.5));
         alvoY = y + r.voo * (6 + Math.sin(agora * 0.0013 + r.id) * 1.2);
+        // passa por cima das construções, nunca por dentro
+        if (r.voo > 0.05) for (const o of this.est.values()) { const e = o.dados, rr = (ESTRUTURAS[e.tipo]?.r || 4) + 3; if (o.modelo && Math.abs(e.x - r.x) < rr && Math.abs(e.z - r.z) < rr && Math.hypot(e.x - r.x, e.z - r.z) < rr) alvoY = Math.max(alvoY, o.y + o.modelo.altura + 2.5 * r.voo); }
+        r.vooY = r.vooY == null ? alvoY : lerp(r.vooY, alvoY, Math.min(1, dt * 2)); alvoY = r.vooY;
         for (const j of m.jatos) { j.material.opacity = r.voo > 0.05 ? 0.5 + Math.random() * 0.5 : 0; j.scale.y = 0.6 + Math.random() * 0.6; }
         if (r.voo > 0.3 && Math.random() < 0.3) this.poeiraEm(r.x + (Math.random() - 0.5), y + 0.1, r.z + (Math.random() - 0.5), 1, 0.8 * (1.2 - r.voo));
       }
@@ -778,6 +892,29 @@ export class Cena {
       this.faiscasEm(e.x, y + 0.5, e.z, 80, [1, 0.8, 0.5, 1], 9);
       const d = this.camera.position.distanceTo(s.position);
       if (d < 500) this.tremor = Math.max(this.tremor || 0, (1 - d / 500) * 0.6);
+    } else if (e.tipo === 'impacto') {
+      const y = M.alt(e.x, e.z), k = Math.max(1, e.r / 6);
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.brilho, color: 0xfff6e8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      s.position.set(e.x, y + 4, e.z); s.scale.setScalar(160 * k); this.scene.add(s);
+      this.efeitos.push({ obj: s, vida: 2.2, max: 2.2, tipo: 'flash', esc: 160 * k });
+      const bola = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.brilho, color: 0xff8a3a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      bola.position.set(e.x, y + 3, e.z); bola.scale.setScalar(50 * k); this.scene.add(bola);
+      this.efeitos.push({ obj: bola, vida: 3.5, max: 3.5, tipo: 'bola', esc: 50 * k });
+      const onda = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 96), new THREE.MeshBasicMaterial({ color: 0xffc89a, transparent: true, opacity: 0.9, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+      onda.rotation.x = -Math.PI / 2; onda.position.set(e.x, y + 0.6, e.z); this.scene.add(onda);
+      this.efeitos.push({ obj: onda, vida: 2.6, max: 2.6, tipo: 'onda', esc: e.r * 14 });
+      this.poeiraEm(e.x, y + 1, e.z, 700, 16 * Math.sqrt(k), [0.52, 0.5, 0.47, 0.95]);
+      this.faiscasEm(e.x, y + 1, e.z, 260, [1, 0.7, 0.35, 1], 22);
+      const d = this.camera.position.distanceTo(s.position);
+      if (d < 2500) this.tremor = Math.max(this.tremor || 0, (1 - d / 2500) * 1.6);
+      // o meteoro descendo antes do clarão
+      this.estrelaCadente(new V3(e.x, y, e.z), true);
+    } else if (e.tipo === 'impulso') {
+      // feixe de energia vindo do céu até a base
+      const g = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 900, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0x5fd4ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      g.position.set(0, M.alt(0, 0) + 450, 0); this.scene.add(g);
+      this.efeitos.push({ obj: g, vida: 6, max: 6, tipo: 'feixe' });
+      this.pulsoEm(0, 0, 0x5fd4ff);
     } else if (e.tipo === 'capsula') {
       const g = new THREE.Group();
       const corpo = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.6, 24), MAT.branco); corpo.position.y = 2.1; g.add(corpo);
@@ -790,12 +927,44 @@ export class Cena {
     }
   }
   sacudir(f) { this.tremor = Math.max(this.tremor || 0, f); }
+  pulsoEm(x, z, cor) {
+    const g = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 96), new THREE.MeshBasicMaterial({ color: cor, transparent: true, opacity: 0.9, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+    g.rotation.x = -Math.PI / 2; g.position.set(x, this.mundo.alt(x, z) + 0.3, z);
+    this.scene.add(g);
+    this.efeitos.push({ obj: g, vida: 3, max: 3, tipo: 'onda', esc: 220 });
+  }
+  // estrela cadente riscando o céu (chuva de meteoros) ou caindo num ponto (impacto)
+  estrelaCadente(alvo, rapida = false) {
+    const cp = this.camera.position;
+    let ini, fim;
+    if (alvo) { ini = alvo.clone().add(new V3(-600, 900, -300)); fim = alvo.clone(); }
+    else {
+      const a = Math.random() * Math.PI * 2, el = 0.35 + Math.random() * 0.8, R = 2400;
+      ini = new V3(cp.x + Math.cos(a) * Math.cos(el) * R, cp.y + Math.sin(el) * R, cp.z + Math.sin(a) * Math.cos(el) * R);
+      const b = a + (Math.random() - 0.5) * 1.2 + Math.PI * 0.15;
+      fim = new V3(cp.x + Math.cos(b) * Math.cos(el - 0.35) * R, cp.y + Math.sin(el - 0.35) * R, cp.z + Math.sin(b) * Math.cos(el - 0.35) * R);
+    }
+    const geo = new THREE.BufferGeometry().setFromPoints([ini, ini.clone()]);
+    geo.setAttribute('color', new THREE.Float32BufferAttribute([1, 0.95, 0.85, 0, 0, 0], 3));
+    const l = new THREE.Line(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    l.frustumCulled = false; this.scene.add(l);
+    this.efeitos.push({ obj: l, vida: rapida ? 0.6 : 0.5 + Math.random() * 0.6, max: rapida ? 0.6 : 0.8, tipo: 'cadente', ini, fim });
+  }
   atualizarEfeitos(dt) {
     for (let i = this.efeitos.length - 1; i >= 0; i--) {
       const f = this.efeitos[i];
       f.vida -= dt;
       const k = 1 - f.vida / f.max;
-      if (f.tipo === 'flash') { f.obj.material.opacity = Math.max(0, 1 - k * 1.3); f.obj.scale.setScalar(40 + k * 40); }
+      if (f.tipo === 'flash') { f.obj.material.opacity = Math.max(0, 1 - k * 1.3); f.obj.scale.setScalar((f.esc || 40) * (1 + k)); }
+      else if (f.tipo === 'bola') { f.obj.material.opacity = Math.max(0, 1 - k) * 0.9; f.obj.scale.setScalar(f.esc * (1 + k * 1.5)); f.obj.position.y += dt * 6; f.obj.material.color.setRGB(1, 0.55 * (1 - k) + 0.3, 0.25 * (1 - k) + 0.2); }
+      else if (f.tipo === 'onda') { const s = 1 + k * f.esc; f.obj.scale.set(s, s, s); f.obj.material.opacity = 0.9 * (1 - k) * (1 - k); }
+      else if (f.tipo === 'feixe') { f.obj.material.opacity = Math.sin(Math.min(1, k * 1.2) * Math.PI) * 0.45; f.obj.scale.x = f.obj.scale.z = 1 + Math.sin(k * 30) * 0.08; }
+      else if (f.tipo === 'cadente') {
+        const t = Math.min(1, k * 1.15), p = f.obj.geometry.attributes.position;
+        const cab = f.ini.clone().lerp(f.fim, t), cau = f.ini.clone().lerp(f.fim, Math.max(0, t - 0.35));
+        p.setXYZ(0, cab.x, cab.y, cab.z); p.setXYZ(1, cau.x, cau.y, cau.z); p.needsUpdate = true;
+        f.obj.material.opacity = k > 0.85 ? (1 - k) / 0.15 : 1;
+      }
       else if (f.tipo === 'pulso') { const s = 1 + k * 70; f.obj.scale.set(s, s, s); f.obj.material.opacity = 0.8 * (1 - k); }
       else if (f.tipo === 'capsula') {
         const y0 = this.mundo.alt(f.x, f.z), desce = Math.max(0, 1 - (f.max - f.vida) / 16);
@@ -976,6 +1145,7 @@ export class Cena {
 
   setModo(m) {
     if (m === 'cinema' && this.modo !== 'cinema') { this.cam.cine = 0; this.cam.cineYaw0 = Math.random() * Math.PI * 2; this.cam.cineNovo = true; }
+    if (m === 'aereo' && this.modo !== 'aereo') { const p = this.camera.position, f = this.robos.get(this.alvo); this.cam.aer = { x: f ? f.x : 0, z: f ? f.z : 0, dist: Math.max(30, Math.hypot(p.x - (f?.x || 0), p.z - (f?.z || 0)) || 60), pitch: 0.5, yaw: Math.atan2(p.x - (f?.x || 0), p.z - (f?.z || 0)) }; }
     this.modo = m;
     this.camera.fov = m === 'robo' ? 68 : 55; this.camera.updateProjectionMatrix();
     this.cam.olharX = this.cam.olharY = 0;
@@ -1014,6 +1184,23 @@ export class Cena {
       const bal = r.acao === A.andar ? Math.sin(performance.now() * 0.02) * 0.004 : 0;
       cam.lookAt(olho.x + dir.x, olho.y + dir.y + bal, olho.z + dir.z);
       foco = olho;
+    } else if (this.modo === 'aereo') {
+      // câmera aérea ampla (TV e replay): voa alto e devagar em volta do alvo
+      const T = C_.aereo || (C_.aereo = { x: 0, z: 0, dist: 160, pitch: 0.75, giro: 0.02 });
+      const Au = C_.aer || (C_.aer = { x: T.x, z: T.z, dist: T.dist, pitch: T.pitch, yaw: 0.6 });
+      const seg = T.seguir != null ? this.robos.get(T.seguir) : null;
+      const tx = seg ? seg.x : T.x, tz = seg ? seg.z : T.z;
+      const k = Math.min(1, dt * (T.rapido ? 2.5 : 0.45));
+      Au.x = lerp(Au.x, tx, k); Au.z = lerp(Au.z, tz, k);
+      const kd = Math.min(1, dt * (T.rapido ? 1.6 : 0.35)); Au.dist = lerp(Au.dist, T.dist, kd); Au.pitch = lerp(Au.pitch, T.pitch, kd);
+      Au.yaw += (T.giro ?? 0.02) * dt;
+      if (T.yaw != null) { Au.yaw = angLerp(Au.yaw, T.yaw, Math.min(1, dt * 0.5)); }
+      const alvo = new V3(Au.x, M.alt(Au.x, Au.z) + (seg ? 1.5 : 0), Au.z);
+      const pos = new V3(alvo.x + Math.sin(Au.yaw) * Math.cos(Au.pitch) * Au.dist, alvo.y + Math.sin(Au.pitch) * Au.dist, alvo.z + Math.cos(Au.yaw) * Math.cos(Au.pitch) * Au.dist);
+      pos.y = Math.max(pos.y, M.alt(pos.x, pos.z) + 4);
+      if (!this.camIniciada || T.pular) { cam.position.copy(pos); this.camIniciada = true; T.pular = false; }
+      cam.position.lerp(pos, Math.min(1, dt * 3)); cam.lookAt(alvo);
+      foco = alvo;
     } else if (this.modo === 'cinema') {
       // câmera de cinema: voa devagar em volta do robô, subindo e descendo, sempre olhando para ele
       C_.cine = (C_.cine || 0) + dt;
@@ -1038,6 +1225,14 @@ export class Cena {
       cam.position.lerp(pos, Math.min(1, dt * 5)); cam.lookAt(alvo);
       foco = alvo;
     }
+    // a câmera nunca entra dentro de uma construção
+    if (this.modo === 'seguir' || this.modo === 'cinema') {
+      for (const o of this.est.values()) {
+        const e = o.dados; if (!o.modelo) continue;
+        const rr = (ESTRUTURAS[e.tipo]?.r || 4) + 1.2, dx = cam.position.x - e.x, dz = cam.position.z - e.z;
+        if (dx * dx + dz * dz < rr * rr) { const topo = o.y + o.modelo.altura * (e.pronta ? 1 : e.prog) + 1.5; if (cam.position.y < topo) { cam.position.y = lerp(cam.position.y, topo, Math.min(1, dt * 6)); cam.lookAt(foco); } }
+      }
+    }
     if (this.tremor > 0) { cam.position.x += (Math.random() - 0.5) * this.tremor; cam.position.y += (Math.random() - 0.5) * this.tremor; this.tremor -= dt * 0.8; }
     return foco;
   }
@@ -1049,13 +1244,25 @@ export class Cena {
     const S = sol(this.tm);
     const foco = this.atualizarCamera(dt);
     this.atualizarTerreno(foco);
+    this.atualizarEstradas(foco);
+    // pedras a esconder/mostrar (construção nova, estrada nova): poucos pedaços por quadro
+    let nP = 0;
+    for (const k of this.pedrasSujas) { this.pedrasSujas.delete(k); const c = this.chunks.get(k); if (c && c.lod === 0) { this.colocarPedras(c); if (++nP >= 2) break; } }
+    // chuva de meteoros: estrelas cadentes
+    if (this.chuvaAte > this.tm && Math.random() < dt * 5) this.estrelaCadente();
+    // impulso do Sinal da Terra: faíscas azuis nos robôs
+    if (this.impulsoAte > this.tm) for (const r of this.robos.values()) if (Math.random() < dt * 3) this.faiscasEm(r.x + (Math.random() - 0.5) * 1.5, r.y + 0.8 + Math.random(), r.z + (Math.random() - 0.5) * 1.5, 2, [0.4, 0.85, 1, 1], 1.2);
+    // sombras: em vista de cima a área com sombra acompanha o zoom
+    const largo = this.modo === 'mapa' ? this.cam.mapaDist * 0.9 : this.modo === 'aereo' ? (this.cam.aer?.dist || 160) * 0.9 : 55;
+    const ext = Math.min(420, Math.max(55, Math.round(largo / 25) * 25));
+    if (ext !== this.extSombra) { this.extSombra = ext; const sc = this.luzSol.shadow.camera; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.far = 700 + ext * 2; sc.updateProjectionMatrix(); }
     // Sol, Terra e luzes
     const sd = new V3(...S.dir);
     const lpos = foco.clone();
-    const texel = 110 / this.luzSol.shadow.mapSize.x;
+    const texel = (this.extSombra || 55) * 2 / this.luzSol.shadow.mapSize.x;
     lpos.x = Math.round(lpos.x / texel) * texel; lpos.z = Math.round(lpos.z / texel) * texel;
     this.luzSol.target.position.copy(lpos);
-    this.luzSol.position.copy(lpos).addScaledVector(sd, 300);
+    this.luzSol.position.copy(lpos).addScaledVector(sd, 300 + (this.extSombra || 55));
     this.luzSol.intensity = 3.6 * smoothstep(-0.02, 0.06, S.elev);
     const noite = 1 - smoothstep(-0.05, 0.1, S.elev);
     this.luzTerra.intensity = 0.1 + noite * 0.38;
@@ -1070,7 +1277,8 @@ export class Cena {
     this.estrelas.position.copy(cp);
     // a câmera ofusca as estrelas quando o Sol está no céu (como nas fotos da Apollo)
     this.estrelas.material.uniforms.uBrilho.value = this.modo === 'mapa' ? 0.6 : 0.25 + noite * 0.9;
-    this.atualizarRobos(dt, agora, S);
+    if (this.replay) this.atualizarReplay(dt);
+    else this.atualizarRobos(dt, agora, S);
     this.atualizarEstruturas(dt, agora, S, info || {});
     this.atualizarParticulas(dt);
     this.atualizarEfeitos(dt);
@@ -1082,6 +1290,7 @@ export class Cena {
       this.farol.position.copy(p); this.farol.target.position.copy(p).addScaledVector(fwd, 10);
       this.farol.intensity = 60 * noite;
     } else this.farol.intensity = 0;
+    if (this.vinheta) { this.vinheta.uniforms.uT.value = (agora % 10000) / 1000; this.vinheta.uniforms.uForca.value = this.modo === 'robo' ? 1.3 : 0.85; }
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
     // qualidade automática: se ficar lento, baixa a resolução e tira o brilho
     this.fps.soma += dt; this.fps.n++;
@@ -1094,6 +1303,25 @@ export class Cena {
       }
     }
     return foco;
+  }
+
+  // ---------------- replay: a colônia crescendo em segundos ----------------
+  // vis(e) -> 0 (ainda não existe) … 1 (pronta); robôs ficam escondidos
+  setReplay(vis) {
+    this.replay = vis ? { vis } : null;
+    for (const r of this.robos.values()) r.m.grupo.visible = !vis;
+    for (const o of this.est.values()) { if (o.raiz) { o.raiz.visible = true; o.raiz.scale.set(1, 1, 1); } if (o.cabo) o.cabo.visible = true; }
+    this.estr.u.uEstrForca.value = 1;
+  }
+  atualizarReplay() {
+    for (const r of this.robos.values()) r.m.grupo.visible = false;
+    for (const o of this.est.values()) {
+      if (!o.raiz) continue;
+      const v = this.replay.vis(o.dados);
+      o.raiz.visible = v > 0.001; if (o.cabo) o.cabo.visible = v >= 1;
+      const s = v >= 1 ? 1 : 0.05 + 0.95 * v;
+      o.raiz.scale.set(1, s, 1);
+    }
   }
 
   // posição na tela (para os rótulos)

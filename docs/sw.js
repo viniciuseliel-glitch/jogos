@@ -28,3 +28,21 @@ self.addEventListener('fetch', (e) => {
       .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || (req.mode === 'navigate' ? caches.match('index.html') : undefined)))
   );
 });
+
+// avisos no celular (Lua ao Vivo e outros jogos que quiserem)
+self.addEventListener('push', (e) => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
+  const base = self.registration.scope;
+  e.waitUntil(self.registration.showNotification(d.title || 'Jogos ao Vivo', {
+    body: d.body || '', tag: d.tag, renotify: !!d.tag, icon: base + 'lua/icones/icone-192.png', badge: base + 'icones/icone-96.png',
+    data: { url: new URL(d.url || './', base).href },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = e.notification.data && e.notification.data.url || self.registration.scope;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    for (const c of cs) if (c.url.split('?')[0] === url.split('?')[0] && 'focus' in c) return c.focus();
+    return self.clients.openWindow(url);
+  }));
+});
