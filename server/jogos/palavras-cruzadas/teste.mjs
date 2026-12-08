@@ -63,10 +63,12 @@ assert.equal(fim.proximaFase.fase, 2);
 sala.novaFase();
 assert.equal(sala.fase, 2);
 assert.equal(sala.publico(sala.jogadores.get('ta')).qtd, 0);
-// dica revela letras
+// sem letras de dica: o tempo passa e nada é revelado sozinho
 const antes = sala.rodada.reveladas.size;
-sala.darDica();
-assert.equal(sala.rodada.reveladas.size, antes + 1);
+sala.rodada.inicio -= 60 * 60 * 1000;
+for (let k = 0; k < 5; k++) sala.tick();
+assert.equal(sala.rodada.reveladas.size, antes);
+assert.equal(sala.estado, 'jogando');
 // todos saem: a fase congela e é retomada quando alguém volta
 sala.sair(A); sala.sair(B);
 assert.equal(sala.estado, 'parada');

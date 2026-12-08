@@ -25,7 +25,7 @@ npm test             # testes de todos os jogos
 ```
 Teste local: `DEBUG=1 PEER_ID=algum-id-teste RODADAS=2 RODADA_S=90 node server.js` e abra o site com `?srv=algum-id-teste`
 (o menu repassa o `?srv=` para os jogos; `&perfil=2` simula outro jogador no mesmo navegador).
-Só nas Palavras Cruzadas: `DICA_S=20` faz as letras de dica aparecerem mais cedo.
+Palavras Cruzadas: modo cooperativo por fases, sem letras de dica (o log com `DEBUG=1` mostra as respostas de cada fase).
 
 ## Dados dos jogos (`tools/`)
 - `tools/palavra-secreta/build-palavras.mjs`: banco temático (`palavras.txt`) → `server/jogos/palavra-secreta/palavras.json`.

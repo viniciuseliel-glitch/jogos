@@ -113,15 +113,15 @@
     if (!peer || peer.destroyed) {
       peer = new Peer({ config: { iceServers: PS_CONFIG.iceServers }, debug: 0 });
       peer.on('open', abrir);
-      peer.on('error', (e) => { semContagem(e.type === 'peer-unavailable' ? '😴 Servidor dos jogos offline no momento. Tentando de novo…' : '📡 Sem conexão. Tentando de novo…'); agendar(5000); });
-      peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch {} }, 1500); });
+      peer.on('error', (e) => { semContagem(e.type === 'peer-unavailable' ? '😴 Servidor dos jogos offline no momento. Tentando de novo…' : '📡 Sem conexão. Tentando de novo…'); agendar(2500); });
+      peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch {} }, 200); });
     } else if (peer.open) abrir();
-    else agendar(3000);
+    else agendar(1000);
   }
   function abrir() {
     if (conn && conn.open) return;
     const c = conn = peer.connect(SERVIDOR, { serialization: 'raw', reliable: true });
-    const limite = setTimeout(() => { if (!c.open) { try { c.close(); } catch {} semContagem('O servidor não respondeu. Tentando de novo…'); agendar(4000); } }, 15000);
+    const limite = setTimeout(() => { if (!c.open) { try { c.close(); } catch {} semContagem('O servidor não respondeu. Tentando de novo…'); agendar(1500); } }, 8000);
     c.on('open', () => {
       clearTimeout(limite);
       ultimo = Date.now();
@@ -133,7 +133,7 @@
       }, 5000);
     });
     c.on('data', (d) => { let m; try { m = JSON.parse(d); } catch { return; } ultimo = Date.now(); if (m.t === 'contagem') mostrarContagem(m); });
-    const caiu = () => { if (c !== conn) return; clearInterval(pingT); conn = null; semContagem('Conexão perdida. Reconectando…'); agendar(3000); };
+    const caiu = () => { if (c !== conn) return; clearInterval(pingT); conn = null; semContagem('Conexão perdida. Reconectando…'); agendar(300); };
     c.on('close', caiu); c.on('error', caiu);
   }
   function agendar(ms) { clearTimeout(tentativa); tentativa = setTimeout(conectar, ms); }

@@ -1,6 +1,6 @@
 // Palavras Cruzadas ao vivo — COOPERATIVO: todo mundo resolve a mesma cruzadinha junto. Quando a grade fica
-// completa, a equipe passa de fase; cada fase tem mais palavras e menos dicas. Não há pontos nem disputa:
-// o jogo só mostra quantas palavras cada um ajudou a resolver.
+// completa, a equipe passa de fase; cada fase tem mais palavras. Não há letras de dica: 
+// a equipe resolve tudo sozinha. Também não há pontos nem disputa: o jogo só mostra quantas palavras cada um ajudou a resolver.
 import crypto from 'node:crypto';
 import { gerarCruzada } from './cruzada.js';
 
@@ -13,16 +13,13 @@ export const CONFIG = {
   resetVazioMs: 30 * 60 * 1000, // sala vazia por 30 min: a equipe volta para a fase 1
 };
 if (process.env.INATIVO_S) CONFIG.inativoMs = Number(process.env.INATIVO_S) * 1000; // só para testes
-const DICA_TESTE = process.env.DICA_S ? Number(process.env.DICA_S) * 1000 : 0; // só para testes
 
-// Dificuldade de cada fase: quantas palavras, até quantas letras e de quanto em quanto tempo vem uma letra de dica
+// Dificuldade de cada fase: quantas palavras e até quantas letras cada uma pode ter
 export function nivel(fase) {
   const f = Math.max(1, fase);
   return {
     palavras: Math.min(5 + f, 14),
     maxLetras: f === 1 ? 6 : f === 2 ? 7 : f <= 4 ? 8 : 10,
-    dicaAposMs: DICA_TESTE || Math.min(30000 + 10000 * f, 120000),
-    dicaCadaMs: DICA_TESTE || Math.min(15000 + 4000 * f, 50000),
   };
 }
 
@@ -86,7 +83,7 @@ export class Sala {
     p.ultimaAcao = Date.now(); p.avisado = false;
     // a sala estava vazia: retoma a fase de onde parou ou começa a primeira
     if (this.estado === 'parada') {
-      if (this.rodada && !this.rodada.completa) { this.estado = 'jogando'; this.rodada.proxDica = Date.now() + nivel(this.rodada.n).dicaAposMs; }
+      if (this.rodada && !this.rodada.completa) this.estado = 'jogando';
       else { this.estado = 'inicio'; this.proximoEm = Date.now() + CONFIG.inicioMs; }
     }
     cliente.enviar({ t: 'bemvindo', voce: p.id, config: { coop: true }, jogadores: this.lista(), estado: this.estadoPara(p) });
@@ -191,20 +188,6 @@ export class Sala {
     if (r.palavras.every((w) => w.por) && !r.completa) { r.completa = true; r.acabouEm = Date.now(); }
   }
 
-  darDica() {
-    const r = this.rodada;
-    const abertas = r.palavras.filter((w) => !w.por);
-    if (!abertas.length) return;
-    const w = abertas[rnd(abertas.length)];
-    const escondidas = [...w.p].map((_, k) => k).filter((k) => !r.reveladas.has(chave(w, k)));
-    if (escondidas.length <= 1) return this.completarSozinhas();
-    const k = escondidas[rnd(escondidas.length)];
-    const c = chave(w, k);
-    r.reveladas.set(c, w.p[k]);
-    this.transmitir({ t: 'letra', k: c, l: w.p[k] });
-    this.completarSozinhas();
-  }
-
   // ---------- ciclo ----------
   novaFase() {
     const agora = Date.now();
@@ -220,7 +203,7 @@ export class Sala {
     this.rodada = {
       n: this.fase, larg: g.larg, alt: g.alt,
       palavras: g.palavras.map((w) => ({ n: w.n, dir: w.dir, x: w.x, y: w.y, p: w.p, t: w.t, d: w.d, por: null })),
-      reveladas: new Map(), inicio: agora, proxDica: agora + nv.dicaAposMs, completa: false,
+      reveladas: new Map(), inicio: agora, completa: false,
     };
     this.estado = 'jogando';
     if (process.env.DEBUG) console.log(`[cruzadas] fase ${this.fase}: ${g.palavras.map((w) => w.n + w.dir + ' ' + w.p).join(', ')}`);
@@ -276,8 +259,7 @@ export class Sala {
     if (this.estado === 'inicio' && agora >= this.proximoEm) return this.novaFase();
     if (this.estado === 'jogando') {
       const r = this.rodada;
-      if (r.completa) { if (agora - r.acabouEm >= 1500) this.fimFase(); return; }
-      if (agora >= r.proxDica) { r.proxDica = agora + nivel(r.n).dicaCadaMs; this.darDica(); }
+      if (r.completa && agora - r.acabouEm >= 1500) this.fimFase();
       return;
     }
     if (this.estado === 'festa' && agora >= this.proximoEm) this.novaFase();

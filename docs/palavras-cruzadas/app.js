@@ -19,7 +19,7 @@
   const E = {
     eu: null, nome: '', avatar: ler('jv_avatar') || ler('pc_avatar') || ler('mp_avatar') || ler('cl_avatar') || ler('cp_avatar') || ler('ps_avatar') || AVATARES[(Math.random() * AVATARES.length) | 0],
     jogadores: [], mapa: new Map(), rodada: null, inicioTs: 0, ultimoSeg: -1, conectado: false, emJogo: false,
-    palavras: null, letras: new Map(), rascunho: new Map(), dicas: new Set(), porCel: new Map(), sel: -1, cursor: -1, encerrada: false,
+    palavras: null, letras: new Map(), rascunho: new Map(), porCel: new Map(), sel: -1, cursor: -1, encerrada: false,
   };
 
   // ---------------- tela de entrada ----------------
@@ -86,9 +86,9 @@
       peer = new Peer({ config: { iceServers: PS_CONFIG.iceServers }, debug: 1 });
       peer.on('open', abrirConexao);
       peer.on('error', erroPeer);
-      peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch {} }, 1500); });
+      peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch {} }, 200); });
     } else if (peer.open) abrirConexao();
-    else { abrindo = false; try { peer.reconnect(); } catch {} agendar(3000); }
+    else { abrindo = false; try { peer.reconnect(); } catch {} agendar(1000); }
   }
 
   function abrirConexao() {
@@ -96,7 +96,7 @@
     conn = peer.connect(SERVIDOR, { serialization: 'raw', reliable: true });
     const c = conn;
     clearTimeout(timeoutCon);
-    timeoutCon = setTimeout(() => { if (!c.open) { try { c.close(); } catch {} abrindo = false; falhou('O servidor não respondeu. Tentando de novo…'); } }, 15000);
+    timeoutCon = setTimeout(() => { if (!c.open) { try { c.close(); } catch {} abrindo = false; falhou('O servidor não respondeu. Tentando de novo…'); } }, 8000);
     c.on('open', () => {
       clearTimeout(timeoutCon);
       abrindo = false;
@@ -106,12 +106,14 @@
       E.ultimoPong = Date.now();
       pingT = setInterval(() => {
         // servidor sumiu sem fechar o canal (ex.: reiniciou): derruba e reconecta
-        if (Date.now() - E.ultimoPong > 11000) { conn = null; try { c.close(); } catch {} perdeu(); return; }
+        if (Date.now() - E.ultimoPong > 5000) { conn = null; try { c.close(); } catch {} perdeu(); return; }
         enviar({ t: 'ping', c: Date.now() });
-      }, 3000);
+      }, 1500);
     });
-    c.on('data', (d) => { let m; try { m = JSON.parse(d); } catch { return; } receber(m); });
+    c.on('data', (d) => { if (c !== conn) return; let m; try { m = JSON.parse(d); } catch { return; } receber(m); });
     c.on('close', () => { if (c === conn) perdeu(); });
+    // a rede do aparelho caiu ou trocou (wi-fi ↔ 4G): reage na hora, sem esperar o ping
+    try { c.peerConnection?.addEventListener('iceconnectionstatechange', () => { const st = c.peerConnection.iceConnectionState; if ((st === 'failed' || st === 'closed') && c === conn) { conn = null; try { c.close(); } catch {} perdeu(); } }); } catch {}
     c.on('error', () => { if (c === conn) perdeu(); });
   }
 
@@ -123,11 +125,17 @@
     else falhou('Erro de conexão (' + err.type + '). Tentando de novo…');
   }
 
+  const ESPERAS_RECON = [150, 600, 1200, 2000, 3000, 5000];
   function falhou(txt, definitivo) {
     E.conectado = false;
-    if (E.emJogo) { $('#recon-txt').textContent = txt; $('#ov-recon').classList.add('on'); }
-    else { status(txt, 'erro'); $('#btn-entrar').disabled = false; }
-    if (!definitivo) agendar(4000);
+    if (E.emJogo) {
+      $('#recon-txt').textContent = txt;
+      // quedas rápidas se resolvem sem cobrir a tela; o aviso só aparece se passar de 1,5 s
+      clearTimeout(E.reconAvisoT);
+      if (definitivo) $('#ov-recon').classList.add('on');
+      else E.reconAvisoT = setTimeout(() => { if (!E.conectado) $('#ov-recon').classList.add('on'); }, 1500);
+    } else { status(txt, 'erro'); $('#btn-entrar').disabled = false; }
+    if (!definitivo) agendar(ESPERAS_RECON[Math.min(E.tentativasRecon = (E.tentativasRecon || 0) + 1, ESPERAS_RECON.length) - 1]);
   }
 
   function perdeu() {
@@ -153,7 +161,6 @@
       case 'errada': return errada(m);
       case 'espera': E.enviando = -1; return aviso('⏳ Espere um instante…');
       case 'jaFoi': E.enviando = -1; return;
-      case 'letra': return letraDica(m);
       case 'fim': return fimFase(m);
       case 'reacao': return reacaoVoa(m.id, m.e);
       case 'sistema':
@@ -176,6 +183,7 @@
   function bemvindo(m) {
     E.eu = m.voce;
     $('#ov-recon').classList.remove('on');
+    clearTimeout(E.reconAvisoT); E.tentativasRecon = 0;
     const primeira = !E.emJogo;
     E.emJogo = true; E.querEntrar = false;
     guardar(CHAVE_AUTO, '1'); // da próxima vez que abrir a página, volta sozinho
@@ -266,7 +274,6 @@
     E.encerrada = false;
     E.palavras = m.palavras;
     E.letras = new Map(Object.entries(m.letras || {}));
-    E.dicas = new Set();
     E.rascunho = new Map();
     E.enviando = -1;
     // de cada casa, quais palavras passam por ela (H e V)
@@ -337,7 +344,6 @@
       const ras = E.rascunho.get(k);
       c.querySelector('b').textContent = rev || ras || '';
       c.classList.toggle('revelada', !!rev);
-      c.classList.toggle('dica', !!rev && E.dicas.has(k) && !resolvidaEm(k));
       c.classList.toggle('rascunho', !rev && !!ras);
     });
     renderSelecao();
@@ -632,17 +638,6 @@
     if (!faltam) { E.encerrada = true; selecionar(-1); aviso('🎉 Fase completa!', 'bom'); FX.confete(innerWidth / 2, innerHeight * 0.4, 120, 11); }
   }
 
-  function letraDica(m) {
-    E.letras.set(m.k, m.l);
-    E.dicas.add(m.k);
-    E.rascunho.delete(m.k);
-    renderLetras();
-    const c = document.querySelector(`.cel[data-k="${m.k}"]`);
-    if (c) { c.classList.remove('vira'); void c.offsetWidth; c.style.setProperty('--d', 0); c.classList.add('vira'); const r = c.getBoundingClientRect(); FX.brilhos(r.left + r.width / 2, r.top + r.height / 2, 8, '#ffd23f'); }
-    Som.tocar('pop');
-    aviso('💡 Uma letra de dica apareceu', 'quase');
-  }
-
   // ---------------- outros jogadores ----------------
   function renderOutros() {
     document.querySelectorAll('.pista.feita').forEach((li) => { const w = E.palavras?.[li.dataset.i]; if (w) marcarPista(w); });
@@ -662,7 +657,7 @@
       $('#fim-resumo').textContent = `A equipe resolveu as ${m.palavras.length} palavras em ${fmt(m.tempoMs)} 🎉`;
       const ul = $('#fim-lista'); ul.textContent = '';
       const ajudaram = m.equipe.filter((q) => q.qtd > 0);
-      if (!ajudaram.length) { const li = document.createElement('li'); li.className = 'ninguem'; li.textContent = 'As letras de dica resolveram tudo 💡'; ul.appendChild(li); }
+      if (!ajudaram.length) { const li = document.createElement('li'); li.className = 'ninguem'; li.textContent = 'A grade se completou pelos cruzamentos ✨'; ul.appendChild(li); }
       ajudaram.forEach((q, i) => {
         const li = document.createElement('li'); li.style.setProperty('--i', i); li.style.setProperty('--cor', q.cor);
         if (q.id === E.eu) li.classList.add('eu');
@@ -776,12 +771,12 @@
     // voltou para a aba/app: confere se a conexão ainda vive e reconecta sozinho se não
     const aoVoltar = () => {
       if (document.hidden || !E.emJogo || E.saindo) return;
-      if (!E.conectado) { conectar(); return; }
+      if (!E.conectado) { clearTimeout(tentativa); abrindo = false; E.tentativasRecon = 0; conectar(); return; }
       const t = Date.now();
+      const derruba = () => { if (conn) { const c = conn; conn = null; try { c.close(); } catch {} } E.tentativasRecon = 0; perdeu(); };
+      if (t - E.ultimoPong > 5000) return derruba();
       enviar({ t: 'ping', c: t });
-      setTimeout(() => {
-        if (E.ultimoPong < t && conn) { const c = conn; conn = null; try { c.close(); } catch {} perdeu(); }
-      }, 3000);
+      setTimeout(() => { if (E.ultimoPong < t && E.conectado) derruba(); }, 2000);
     };
     document.addEventListener('visibilitychange', aoVoltar);
     addEventListener('pageshow', (ev) => { if (ev.persisted) aoVoltar(); });
